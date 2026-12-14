@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a leaf count cannot stall the walk.
 use blake3::hazmat;
 use itertools::Itertools;
 use std::{
@@ -549,7 +550,9 @@ enum PathDirection {
 }
 
 /// Helper to determine the path directions (leaf to root).
-#[allow(clippy::arithmetic_side_effects)] // Intentional, no side effects possible.
+///
+/// `total_chunks` is a proof's leaf count, so it can be any `usize`.
+#[allow(clippy::arithmetic_side_effects)] // The split never exceeds the size it splits.
 fn get_path_directions(total_chunks: usize, target_index: usize) -> Vec<PathDirection> {
     let mut path = Vec::new();
     let mut current_size = total_chunks;
@@ -558,8 +561,13 @@ fn get_path_directions(total_chunks: usize, target_index: usize) -> Vec<PathDire
     // Iterate top-down (Root to Leaf) to determine the path based on BLAKE3 rules.
     while current_size > 1 {
         // BLAKE3 split rule: largest power of two less than N
-        // (or N/2 if N is power of 2).
-        let split_len = current_size.next_power_of_two() / 2;
+        // (or N/2 if N is power of 2). Above the top power of two the next one
+        // does not fit, and a release build wraps it to 0: a split of 0 never
+        // shrinks the walk, whose path then grew until an allocation failed and
+        // aborted.
+        let split_len = current_size
+            .checked_next_power_of_two()
+            .map_or(1 << (usize::BITS - 1), |p| p / 2);
 
         if current_index < split_len {
             path.push(PathDirection::Left);
@@ -633,5 +641,20 @@ mod tests {
                 result.err().unwrap()
             );
         }
+    }
+
+    /// A leaf count is the proof's word. Above the top power of two its next
+    /// power of two overflows: a debug build panicked on it, and a release
+    /// build wrapped it to 0 and walked forever.
+    #[test]
+    fn a_leaf_count_above_the_top_power_of_two_ends_its_walk() {
+        let top = 1usize << (usize::BITS - 1);
+        assert_eq!(get_path_directions(top + 1, top), [PathDirection::Right]);
+
+        let leaves: Vec<Int<3>> = (0..4).map(Int::from).collect();
+        let merkle_tree = MerkleTree::new(&[leaves.as_slice()]);
+        let mut proof = merkle_tree.prove(1).expect("Merkle proof creation failed");
+        proof.leaf_count = usize::MAX;
+        assert!(proof.verify(&merkle_tree.root(), &[leaves[1]], 1).is_err());
     }
 }
