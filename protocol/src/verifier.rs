@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a lookup group runs over the trace.
 use super::*;
 use crypto_primitives::{
     ConstIntSemiring, FromPrimitiveWithConfig, FromWithConfig, crypto_bigint_int::Int,
@@ -892,12 +893,19 @@ where
                 },
             ));
         }
+        // Every group runs over the trace's rows. The group verifiers take the
+        // row count off the meta and size eq tables by it, so it is held to the
+        // trace here.
+        let rows = u32::try_from(self.base.num_vars)
+            .ok()
+            .and_then(|num_vars| 1usize.checked_shl(num_vars));
         for (index, (group, meta)) in
             declared.iter().zip(self.proof_lookup_proof.group_meta.iter()).enumerate()
         {
             if group.table_type != meta.table_type
                 || group.column_indices != meta.parent_columns
                 || group.table_type.num_claims(group.column_indices.len()) != meta.num_lookups
+                || Some(meta.witness_len) != rows
             {
                 return Err(ProtocolError::Lookup(
                     zinc_piop::lookup::LookupError::UndeclaredGroup { index },
