@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a lookup group runs over the trace.
 //! Zinc+ PIOP for UCS - end-to-end protocol.
 //!
 //! Implements the Zinc+ compiler pipeline (cf. paper, Section "Zinc+
@@ -2496,6 +2497,37 @@ mod tests {
                 );
             },
         );
+    }
+
+    /// Negative test: every group runs over the trace's rows, so a group
+    /// whose meta names another row count no longer matches the declaration.
+    /// Before the count was held there, the group verifiers took it off the
+    /// meta and sized eq tables by it.
+    #[test]
+    fn test_e2e_witness_len_off_the_trace_rejected() {
+        let num_vars = 8;
+        for index in 0..2 {
+            do_test::<TestZincTypesIprs, SudokuRangedUair<ZtInt, RANGED_SOLVED>>(
+                num_vars,
+                (
+                    make_iprs(num_vars),
+                    make_iprs(num_vars),
+                    make_iprs(num_vars),
+                ),
+                |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
+                |proof| proof.lookup_proof.group_meta[index].witness_len *= 2,
+                |res| {
+                    assert!(
+                        matches!(
+                            res,
+                            Err(ProtocolError::Lookup(LookupError::UndeclaredGroup { index: i }))
+                                if i == index
+                        ),
+                        "group {index} over twice the trace's rows must not verify, got {res:?}"
+                    );
+                },
+            );
+        }
     }
 
     /// Negative test: the reduced point is where both groups' claims and

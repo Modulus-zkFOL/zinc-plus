@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a decoded count reserves nothing.
 //! Multi-degree sumcheck: runs multiple degree groups in lockstep with
 //! shared verifier randomness, producing a common evaluation point.
 //!
@@ -151,9 +152,21 @@ where
         let num_groups = usize::try_from(num_groups).expect("group count must fit into usize");
 
         let (num_vars, mut bytes) = u32::read_transcription_bytes_subset(bytes);
+        // A degree-0 group's rounds spend no bytes, so the bytes cannot bound
+        // how many there are: num_vars is held below the width of an index into
+        // the hypercube.
+        assert!(
+            num_vars < usize::BITS,
+            "num_vars {num_vars} indexes no hypercube"
+        );
         let num_vars = usize::try_from(num_vars).expect("num_vars must fit into usize");
 
-        let mut degrees = Vec::with_capacity(num_groups);
+        // num_groups is the proof's word, so it reserves nothing: a reservation
+        // the bytes do not back fails, and a failed allocation aborts the
+        // process instead of panicking. Each degree spends four bytes, so the
+        // vector grows only as far as the bytes go, and the reservations below
+        // are bounded once it is read.
+        let mut degrees = Vec::new();
         for _ in 0..num_groups {
             let (deg, rest) = u32::read_transcription_bytes_subset(bytes);
             degrees.push(usize::try_from(deg).expect("degree must fit into usize"));
@@ -576,7 +589,7 @@ impl<F: FromPrimitiveWithConfig> MultiDegreeSumcheck<F> {
 mod tests {
     use super::*;
     use crypto_bigint::{U128, const_monty_params};
-    use crypto_primitives::crypto_bigint_const_monty::ConstMontyField;
+    use crypto_primitives::{Field, crypto_bigint_const_monty::ConstMontyField};
     use zinc_poly::{mle::MultilinearExtensionWithConfig, utils::build_eq_x_r_inner};
     use zinc_transcript::Blake3Transcript;
 
@@ -687,5 +700,45 @@ mod tests {
         let a_eval = mle.clone().evaluate_with_config(point, cfg).unwrap();
 
         assert_eq!(subclaims.expected_evaluations[0], eq_eval * a_eval);
+    }
+
+    /// The header of a proof whose counts are crafted, with nothing behind it.
+    fn header(num_groups: u32, num_vars: u32) -> Vec<u8> {
+        let mut bytes = vec![0; <F as Field>::Modulus::NUM_BYTES];
+        zinc_transcript::append_field_cfg::<F>(&mut bytes, &F::zero().modulus());
+        bytes.extend(num_groups.to_le_bytes());
+        bytes.extend(num_vars.to_le_bytes());
+        bytes
+    }
+
+    /// One group of degree 0 and its claimed sum: its rounds spend no bytes.
+    fn degree_zero(num_vars: u32) -> Vec<u8> {
+        let mut bytes = header(1, num_vars);
+        bytes.extend(0u32.to_le_bytes());
+        bytes.extend(vec![0; <F as Field>::Inner::NUM_BYTES]);
+        bytes
+    }
+
+    fn read(bytes: &[u8]) -> std::thread::Result<MultiDegreeSumcheckProof<F>> {
+        std::panic::catch_unwind(|| {
+            MultiDegreeSumcheckProof::<F>::read_transcription_bytes_exact(bytes)
+        })
+    }
+
+    /// The reader used to reserve num_groups degrees before reading one, and
+    /// a failed reservation aborts the process instead of panicking.
+    #[test]
+    fn a_group_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(read(&header(u32::MAX, 1)).is_err());
+    }
+
+    /// The reader used to reserve num_vars rounds for a group before reading
+    /// one, and a degree-0 group's rounds spend no bytes, so nothing but the
+    /// width of a hypercube index holds them.
+    #[test]
+    fn rounds_that_spend_no_bytes_stop_below_the_index_width() {
+        assert!(read(&degree_zero(u32::MAX)).is_err());
+        assert!(read(&degree_zero(usize::BITS)).is_err());
+        assert!(read(&degree_zero(usize::BITS - 1)).is_ok());
     }
 }

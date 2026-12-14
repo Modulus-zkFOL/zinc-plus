@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a decoded count reserves nothing.
 pub mod multi_degree;
 pub mod prover;
 // pub mod utils;
@@ -45,7 +46,11 @@ where
         let (n_msgs, mut bytes) = u32::read_transcription_bytes_subset(bytes);
         let n_msgs = usize::try_from(n_msgs).expect("message count must fit into usize");
 
-        let mut messages = Vec::with_capacity(n_msgs);
+        // n_msgs is the proof's word, so it reserves nothing: a reservation the
+        // bytes do not back fails, and a failed allocation aborts the process
+        // instead of panicking. Each message spends its length prefix, so the
+        // vector grows only as far as the bytes go.
+        let mut messages = Vec::new();
         for _ in 0..n_msgs {
             let (len, rest) = u32::read_transcription_bytes_subset(bytes);
             let len = usize::try_from(len).expect("polynomial length must fit into usize");

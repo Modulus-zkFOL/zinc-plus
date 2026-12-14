@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a decoded count reserves nothing.
 //! Proof, error, and intermediate types for the GKR-LogUp lookup
 //! protocol with polynomial-valued chunk lifts.
 //!
@@ -315,6 +316,11 @@ fn write_u32_prefix<'a>(buf: &'a mut [u8], val: usize) -> &'a mut [u8] {
     &mut buf[u32::NUM_BYTES..]
 }
 
+/// A count off the proof. The proof is the prover's to write, so a count
+/// reserves nothing: a reservation the bytes do not back fails, and a failed
+/// allocation aborts the process instead of panicking. Every element counted
+/// here spends bytes, so its vector grows as the elements are read and stops
+/// where the bytes do.
 fn read_u32_prefix(bytes: &[u8]) -> (usize, &[u8]) {
     let (v, rest) = u32::read_transcription_bytes_subset(bytes);
     (
@@ -643,7 +649,7 @@ where
     let root_p = it.next().expect("root_p");
     let root_q = it.next().expect("root_q");
     let (n_layers, mut bytes) = read_u32_prefix(rest);
-    let mut layer_proofs = Vec::with_capacity(n_layers);
+    let mut layer_proofs = Vec::new();
     for _ in 0..n_layers {
         let (layer, rest) = read_gkr_layer::<F>(bytes, cfg);
         bytes = rest;
@@ -711,7 +717,7 @@ where
     let (roots_p, bytes) = read_f_inner_slice::<F>(bytes, l, cfg);
     let (roots_q, bytes) = read_f_inner_slice::<F>(bytes, l, cfg);
     let (n_layers, mut bytes) = read_u32_prefix(bytes);
-    let mut layer_proofs = Vec::with_capacity(n_layers);
+    let mut layer_proofs = Vec::new();
     for _ in 0..n_layers {
         let (layer, rest) = read_batched_layer::<F>(bytes, cfg);
         bytes = rest;
@@ -765,7 +771,7 @@ fn read_meta(bytes: &[u8]) -> (GkrLogupGroupMeta, &[u8]) {
     let (chunk_width, bytes) = read_u32_prefix(bytes);
     let (witness_len, bytes) = read_u32_prefix(bytes);
     let (n_parents, mut bytes) = read_u32_prefix(bytes);
-    let mut parent_columns = Vec::with_capacity(n_parents);
+    let mut parent_columns = Vec::new();
     for _ in 0..n_parents {
         let (c, rest) = read_u32_prefix(bytes);
         bytes = rest;
@@ -873,7 +879,7 @@ where
     F::Modulus: ConstTranscribable,
 {
     let (l1, mut bytes) = read_u32_prefix(bytes);
-    let mut chunk_lifts = Vec::with_capacity(l1);
+    let mut chunk_lifts = Vec::new();
     for _ in 0..l1 {
         let (k, rest) = read_u32_prefix(bytes);
         bytes = rest;
@@ -889,7 +895,7 @@ where
         chunk_lifts.push(polys);
     }
     let (l2, mut bytes) = read_u32_prefix(bytes);
-    let mut aggregated_multiplicities = Vec::with_capacity(l2);
+    let mut aggregated_multiplicities = Vec::new();
     for _ in 0..l2 {
         let (mults, rest) = read_counts::<F>(bytes, cfg);
         bytes = rest;
@@ -947,8 +953,8 @@ where
         let mod_size = F::Modulus::NUM_BYTES;
         let cfg = zinc_transcript::read_field_cfg::<F>(&bytes[..mod_size]);
         let mut bytes = &bytes[mod_size..];
-        let mut group_meta = Vec::with_capacity(n);
-        let mut groups = Vec::with_capacity(n);
+        let mut group_meta = Vec::new();
+        let mut groups = Vec::new();
         for _ in 0..n {
             let (m, rest) = read_meta(bytes);
             bytes = rest;
@@ -1173,4 +1179,85 @@ where
 
     let _ = writeln!(s, "  PROOF TOTAL: {} bytes", proof.get_num_bytes());
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crypto_bigint::{U128, const_monty_params};
+    use crypto_primitives::{Field, crypto_bigint_const_monty::ConstMontyField};
+    use num_traits::Zero;
+
+    const_monty_params!(TestParams, U128, "00000000b933426489189cb5b47d567f");
+    type F = ConstMontyField<TestParams, { U128::LIMBS }>;
+
+    fn words(ws: &[u32]) -> Vec<u8> {
+        ws.iter().flat_map(|w| w.to_le_bytes()).collect()
+    }
+
+    /// `n` groups, then the field modulus and a `BitPoly(8)` group whose meta
+    /// counts one lookup of one chunk of width 8 over 8 rows, then `rest`,
+    /// which starts at the parent count. Nothing follows `rest`.
+    fn lookup_proof(n: u32, rest: &[u8]) -> Vec<u8> {
+        let mut modulus = vec![0; <F as Field>::Modulus::NUM_BYTES];
+        zinc_transcript::append_field_cfg::<F>(&mut modulus, &F::zero().modulus());
+        let table = LookupTableType::BitPoly {
+            width: 8,
+            chunk_width: None,
+        };
+        let mut table_bytes =
+            vec![0; add!(LookupTableType::LENGTH_NUM_BYTES, table.get_num_bytes())];
+        table.write_transcription_bytes_subset(&mut table_bytes);
+        [
+            words(&[n]),
+            modulus,
+            table_bytes,
+            words(&[1, 1, 8, 8]),
+            rest.to_vec(),
+        ]
+        .concat()
+    }
+
+    /// Each test crafts one count with nothing behind it. The reader used to
+    /// reserve every count before reading a byte of what it counts, and a
+    /// failed reservation aborts the process instead of panicking.
+    fn refused(bytes: &[u8]) -> bool {
+        std::panic::catch_unwind(|| GkrLogupLookupProof::<F>::read_transcription_bytes_exact(bytes))
+            .is_err()
+    }
+
+    #[test]
+    fn a_group_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(refused(&lookup_proof(u32::MAX, &[])));
+    }
+
+    #[test]
+    fn a_parent_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(refused(&lookup_proof(1, &words(&[u32::MAX]))));
+    }
+
+    #[test]
+    fn a_chunk_lift_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(refused(&lookup_proof(1, &words(&[0, u32::MAX]))));
+    }
+
+    #[test]
+    fn a_multiplicity_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(refused(&lookup_proof(1, &words(&[0, 0, u32::MAX]))));
+    }
+
+    /// No parents, chunk lifts or multiplicities, and a batched witness tree
+    /// of no lookups.
+    #[test]
+    fn a_batched_layer_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(refused(&lookup_proof(1, &words(&[0, 0, 0, 0, u32::MAX]))));
+    }
+
+    /// As above with no batched layers, then the table tree's two roots.
+    #[test]
+    fn a_layer_count_the_bytes_do_not_hold_reserves_nothing() {
+        let roots = vec![0; mul!(2, <F as Field>::Inner::NUM_BYTES)];
+        let rest = [words(&[0, 0, 0, 0, 0]), roots, words(&[u32::MAX])].concat();
+        assert!(refused(&lookup_proof(1, &rest)));
+    }
 }
