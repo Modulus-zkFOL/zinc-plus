@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a decoded count reserves nothing.
 mod utils;
 
 use crypto_bigint::{U128, const_monty_params};
@@ -620,4 +621,20 @@ fn zero_variable_case_returns_correct_subclaim() {
     let mut transcript = Blake3Transcript::default();
     let _subclaim =
         MLSumcheck::verify_as_subprotocol(&mut transcript, num_vars, degree, &proof, &());
+}
+
+/// A message count crafted with no messages behind it. The reader used to
+/// reserve the count before reading a byte of what it counts, and the failed
+/// allocation aborted the process, so a proof could take its verifier down.
+#[test]
+fn a_message_count_the_bytes_do_not_hold_reserves_nothing() {
+    use crypto_primitives::PrimeField;
+    use zinc_transcript::traits::{ConstTranscribable, GenTranscribable};
+
+    let mut bytes = vec![0; <F as Field>::Modulus::NUM_BYTES];
+    zinc_transcript::append_field_cfg::<F>(&mut bytes, &F::ZERO.modulus());
+    bytes.extend(u32::MAX.to_le_bytes());
+    let read =
+        std::panic::catch_unwind(|| SumcheckProof::<F>::read_transcription_bytes_exact(&bytes));
+    assert!(read.is_err());
 }

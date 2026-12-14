@@ -1,3 +1,4 @@
+// Modified by Modulus-zkFOL, 2026-12-14: a decoded count reserves nothing.
 //! Lookup specification types.
 //!
 //! Pure data types describing which trace columns need lookup verification
@@ -100,6 +101,11 @@ const PERMUTED_DISCRIMINANT: u8 = 4;
 const CELL_BYTES: usize = 2 * u32::NUM_BYTES;
 
 /// Read a `u32` off the front, returning it and the rest.
+///
+/// A table type read this way comes off a proof, so a count reserves nothing:
+/// a reservation the bytes do not back fails, and a failed allocation aborts
+/// the process instead of panicking. Every selection spends its length, so the
+/// vectors grow as they are read and stop where the bytes do.
 fn read_u32(bytes: &[u8]) -> (usize, &[u8]) {
     let (head, rest) = bytes.split_at(u32::NUM_BYTES);
     (
@@ -152,7 +158,7 @@ impl GenTranscribable for LookupTableType {
     fn read_transcription_bytes_exact(bytes: &[u8]) -> Self {
         if bytes[0] == PERMUTED_DISCRIMINANT {
             let (num_pairs, mut rest) = read_u32(&bytes[1..]);
-            let mut pairs = Vec::with_capacity(num_pairs);
+            let mut pairs = Vec::new();
             for _ in 0..num_pairs {
                 let (first, tail) = read_selection(rest);
                 let (second, tail) = read_selection(tail);
@@ -169,7 +175,7 @@ impl GenTranscribable for LookupTableType {
                 .map(u64::read_transcription_bytes_exact)
                 .collect();
             let (num_selections, mut rest) = read_u32(rest);
-            let mut selections = Vec::with_capacity(num_selections);
+            let mut selections = Vec::new();
             for _ in 0..num_selections {
                 let (len, tail) = read_u32(rest);
                 let (cell_bytes, tail) = tail.split_at(mul!(len, CELL_BYTES));
@@ -405,5 +411,30 @@ mod tests {
             LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 }.num_claims(9),
             9
         );
+    }
+
+    /// Each test crafts one count with nothing behind it. The reader used to
+    /// reserve the count before reading a byte of what it counts, and a failed
+    /// reservation aborts the process instead of panicking.
+    fn refused(bytes: &[u8]) -> bool {
+        std::panic::catch_unwind(|| LookupTableType::read_transcription_bytes_exact(bytes)).is_err()
+    }
+
+    #[test]
+    fn a_pair_count_the_bytes_do_not_hold_reserves_nothing() {
+        assert!(refused(
+            &[&[PERMUTED_DISCRIMINANT][..], &u32::MAX.to_le_bytes()].concat()
+        ));
+    }
+
+    /// No values, then the selection count.
+    #[test]
+    fn a_selection_count_the_bytes_do_not_hold_reserves_nothing() {
+        let bytes = [
+            &[SELECTED_DISCRIMINANT][..],
+            &0u32.to_le_bytes(),
+            &u32::MAX.to_le_bytes(),
+        ];
+        assert!(refused(&bytes.concat()));
     }
 }
