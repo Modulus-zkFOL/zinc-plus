@@ -230,14 +230,22 @@ macro_rules! column_layout_wrapper {
     };
 }
 
-column_layout_wrapper!(/// Layout of all trace columns (public + witness) per type.
-    TotalColumnLayout);
-column_layout_wrapper!(/// Layout of the public column subset.
-    PublicColumnLayout);
-column_layout_wrapper!(/// Layout of the virtual (shifted/down) columns.
-    VirtualColumnLayout);
-column_layout_wrapper!(/// Layout of the witness (total minus public) columns.
-    WitnessColumnLayout);
+column_layout_wrapper!(
+    /// Layout of all trace columns (public + witness) per type.
+    TotalColumnLayout
+);
+column_layout_wrapper!(
+    /// Layout of the public column subset.
+    PublicColumnLayout
+);
+column_layout_wrapper!(
+    /// Layout of the virtual (shifted/down) columns.
+    VirtualColumnLayout
+);
+column_layout_wrapper!(
+    /// Layout of the witness (total minus public) columns.
+    WitnessColumnLayout
+);
 
 // ---------------------------------------------------------------------------
 // UairSignature
@@ -540,9 +548,10 @@ impl UairSignature {
                 spec.witness_col_idx,
             );
             let flat_col = spec.witness_col_idx + num_pub_bin;
-            let matched = self.shifts.iter().any(|s| {
-                s.source_col() == flat_col && s.shift_amount() == spec.shift_amount
-            });
+            let matched = self
+                .shifts
+                .iter()
+                .any(|s| s.source_col() == flat_col && s.shift_amount() == spec.shift_amount);
             assert!(
                 matched,
                 "ShiftedBitSliceSpec(col {}, shift {}) has no matching ShiftSpec",
@@ -570,9 +579,7 @@ impl UairSignature {
                 let mut bin_down_idx = 0usize;
                 for s in &self.shifts {
                     if s.source_col() < num_total_bin {
-                        if s.source_col() == flat_col
-                            && s.shift_amount() == spec.shift_amount
-                        {
+                        if s.source_col() == flat_col && s.shift_amount() == spec.shift_amount {
                             return bin_down_idx;
                         }
                         bin_down_idx += 1;
@@ -675,10 +682,7 @@ impl UairSignature {
     /// binary_poly cols. Per-bit closing overrides on the verifier side
     /// bind each bit's MLE eval to the spec residual.
     #[must_use]
-    pub fn with_virtual_binary_poly_cols(
-        mut self,
-        cols: Vec<VirtualBinaryPolySpec>,
-    ) -> Self {
+    pub fn with_virtual_binary_poly_cols(mut self, cols: Vec<VirtualBinaryPolySpec>) -> Self {
         let num_wit_bin = self.witness_cols.num_binary_poly_cols();
         let num_pub_bin = self.public_cols.num_binary_poly_cols();
         let num_shifted = self.shifted_bit_slice_specs.len();
@@ -733,9 +737,12 @@ impl UairSignature {
         let int_witness_start = add!(int_start, self.public_cols.num_int_cols());
         let num_cols = self.total_cols.cols();
         for spec in &reads {
-            for (name, col) in [("value_col", spec.value_col), ("result_col", spec.result_col)]
-                .into_iter()
-                .chain(spec.bit_cols.iter().map(|&b| ("bit_col", b)))
+            for (name, col) in [
+                ("value_col", spec.value_col),
+                ("result_col", spec.result_col),
+            ]
+            .into_iter()
+            .chain(spec.bit_cols.iter().map(|&b| ("bit_col", b)))
             {
                 assert!(
                     col < num_cols,
@@ -987,8 +994,8 @@ pub trait Uair: Clone {
     /// The type of scalars of the UAIR.
     /// For now, we assume they are of
     /// the type "arbitrary polynomials".
-    // Note: This is usually Z_32[X] (i.e. DensePolynomial<Ring, 32>), but according
-    // to @agareta, this in not always the case.
+    // Note: This is usually Z_32[X] (i.e. DensePolynomial<Ring, 32>), but
+    // according to @agareta, this in not always the case.
     type Scalar: Semiring;
 
     /// Signature of the UAIR.
@@ -1094,8 +1101,5 @@ pub enum PublicStructureError {
     /// expected closed-form value (e.g. the tail-corrector boundary
     /// formula).
     #[error("public column '{column}' at row {row} has wrong value")]
-    WrongValue {
-        column: &'static str,
-        row: usize,
-    },
+    WrongValue { column: &'static str, row: usize },
 }

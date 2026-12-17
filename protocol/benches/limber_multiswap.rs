@@ -12,14 +12,14 @@
 //! proof sizes raw + zstd-22.
 //!
 //! Three statements share the harness (env knobs, see `main`):
-//! - the 2048-bit int-cell mock (`WIDE8` / `WIDE16`, optionally `FOLD=1`):
-//!   real `a·b = c + u·N` witnesses in fat `Int<34>` cells, NO range
-//!   checks (a rational witness could satisfy it) — the shape Limber's
-//!   Table 1 row was reconstructed with;
-//! - `LIMB16=1`: the same statement over 16-bit limb columns
-//!   (`4 × 128` int columns per modmul, one modmul per row) with every limb
-//!   range-checked by the `Word { width: 16 }` GKR-LogUp lookup, so the
-//!   witness is provably integral — the sound, apples-to-apples row.
+//! - the 2048-bit int-cell mock (`WIDE8` / `WIDE16`, optionally `FOLD=1`): real
+//!   `a·b = c + u·N` witnesses in fat `Int<34>` cells, NO range checks (a
+//!   rational witness could satisfy it) — the shape Limber's Table 1 row was
+//!   reconstructed with;
+//! - `LIMB16=1`: the same statement over 16-bit limb columns (`4 × 128` int
+//!   columns per modmul, one modmul per row) with every limb range-checked by
+//!   the `Word { width: 16 }` GKR-LogUp lookup, so the witness is provably
+//!   integral — the sound, apples-to-apples row.
 //!
 //! The projecting prime is drawn from the Fiat–Shamir transcript
 //! (`FIXED_PROJECTING_PRIME = None`): 128-bit at the 100-bit target,
@@ -47,9 +47,7 @@ use zinc_test_uair::GenerateRandomTrace;
 use zinc_transcript::traits::ConstTranscribable;
 use zinc_uair::{
     ConstraintBuilder, LookupColumnSpec, LookupTableType, PublicColumnLayout, TotalColumnLayout,
-    TraceRow, Uair, UairSignature, UairTrace,
-    ideal::ImpossibleIdeal,
-    ideal_collector::IdealOrZero,
+    TraceRow, Uair, UairSignature, UairTrace, ideal::ImpossibleIdeal, ideal_collector::IdealOrZero,
 };
 use zinc_utils::{
     field::runtime_monty::Fp,
@@ -87,7 +85,8 @@ const REP: usize = if cfg!(feature = "iprs-rate-1-16") {
 const SECURITY_BITS: usize = zinc_protocol::SECURITY_BITS;
 
 /// Openings for `SECURITY_BITS` at rate `1/REP` (150 / 100 / 75 at 100 bits
-/// for rates 1/4, 1/8, 1/16; see `zip_plus::pcs::structs::num_column_openings`).
+/// for rates 1/4, 1/8, 1/16; see
+/// `zip_plus::pcs::structs::num_column_openings`).
 const NUM_COL_OPENINGS_FOR_REP: usize =
     zip_plus::pcs::structs::num_column_openings(REP, SECURITY_BITS);
 
@@ -386,8 +385,11 @@ impl<Zt: ZipTypes> BenchCode for IprsCode<Zt, PnttConfigF65537, REP, PERFORM_CHE
 /// nvars = 13); the second stage would reach `2^71`.
 impl<Zt: ZipTypes> BenchCode for IprsCodeNarrow<Zt, PnttConfigF65537, REP, PERFORM_CHECKS> {
     fn bench_new(row_len: usize) -> Self {
-        IprsCodeNarrow::new(IprsCode::new_with_optimal_depth(row_len).expect("IPRS params"), 1)
-            .expect("narrow IPRS params")
+        IprsCodeNarrow::new(
+            IprsCode::new_with_optimal_depth(row_len).expect("IPRS params"),
+            1,
+        )
+        .expect("narrow IPRS params")
     }
 }
 
@@ -586,9 +588,7 @@ impl GenerateRandomTrace<DEGREE_PLUS_ONE> for RsaModMulWideUair {
         for _ in 0..len {
             for k in [0usize, 4] {
                 let mut rand32 = |rng: &mut Rng| -> crypto_bigint::Uint<32> {
-                    crypto_bigint::Uint::<32>::from_words(core::array::from_fn(|_| {
-                        rng.next_u64()
-                    }))
+                    crypto_bigint::Uint::<32>::from_words(core::array::from_fn(|_| rng.next_u64()))
                 };
                 let a = rand32(rng).div_rem(&nz32).1;
                 let b = rand32(rng).div_rem(&nz32).1;
@@ -674,9 +674,7 @@ impl GenerateRandomTrace<DEGREE_PLUS_ONE> for RsaModMulWide16Uair {
         for _ in 0..len {
             for k in [0usize, 4, 8, 12] {
                 let mut rand32 = |rng: &mut Rng| -> crypto_bigint::Uint<32> {
-                    crypto_bigint::Uint::<32>::from_words(core::array::from_fn(|_| {
-                        rng.next_u64()
-                    }))
+                    crypto_bigint::Uint::<32>::from_words(core::array::from_fn(|_| rng.next_u64()))
                 };
                 let a = rand32(rng).div_rem(&nz32).1;
                 let b = rand32(rng).div_rem(&nz32).1;
@@ -776,10 +774,19 @@ impl Uair for RsaModMulLimbUair {
         let lookup_specs: Vec<LookupColumnSpec> = (0..LIMB_COLS)
             .map(|i| LookupColumnSpec {
                 column_index: i,
-                table_type: LookupTableType::Word { width: LIMB_BITS as usize, chunk_width: None },
+                table_type: LookupTableType::Word {
+                    width: LIMB_BITS as usize,
+                    chunk_width: None,
+                },
             })
             .collect();
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -909,13 +916,7 @@ impl IntFoldedZincTypes4x<DEGREE_PLUS_ONE, QUARTER_DEGREE_PLUS_ONE, BIG, BIG_QUA
         Int<5>,
         DensePolynomial<Int<5>, QUARTER_DEGREE_PLUS_ONE>,
         BinaryPolyInnerProduct<Self::Chal, QUARTER_DEGREE_PLUS_ONE>,
-        DensePolyInnerProduct<
-            Int<5>,
-            Self::Chal,
-            Int<5>,
-            MBSInnerProduct,
-            QUARTER_DEGREE_PLUS_ONE,
-        >,
+        DensePolyInnerProduct<Int<5>, Self::Chal, Int<5>, MBSInnerProduct, QUARTER_DEGREE_PLUS_ONE>,
         MBSInnerProduct,
     >;
     type ArbitraryZt = <RsaZincTypes as ZincTypes<DEGREE_PLUS_ONE>>::ArbitraryZt;
@@ -1161,7 +1162,13 @@ fn $ufn(num_vars: usize, reps: usize) {
 run_case_for!(run_case, RsaModMulUair, 4);
 run_case_for!(run_case_wide8, RsaModMulWideUair, 8);
 run_case_for!(run_case_wide16, RsaModMulWide16Uair, 16);
-run_case_for!(run_case_limb16, RsaModMulLimbUair, RsaLimbZincTypes, 512, "/limb16+rangecheck");
+run_case_for!(
+    run_case_limb16,
+    RsaModMulLimbUair,
+    RsaLimbZincTypes,
+    512,
+    "/limb16+rangecheck"
+);
 
 macro_rules! run_case_folded_for {
     ($ufn:ident, $uty:ty, $ncols:literal) => {
@@ -1304,7 +1311,11 @@ fn main() {
     let limb16 = std::env::var("LIMB16").is_ok();
     let nvars_list: Vec<usize> = std::env::var("NVARS")
         .ok()
-        .map(|s| s.split(',').map(|x| x.parse().expect("bad NVARS")).collect())
+        .map(|s| {
+            s.split(',')
+                .map(|x| x.parse().expect("bad NVARS"))
+                .collect()
+        })
         .unwrap_or_else(|| vec![if limb16 { 13 } else { 12 }]);
 
     eprintln!(

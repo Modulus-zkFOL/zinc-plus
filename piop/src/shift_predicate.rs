@@ -27,7 +27,8 @@ pub fn eval_shift_predicate<F: PrimeField>(x: &[F], y: &[F], c: usize, cfg: &F::
         return eval_eq_poly(x, y, &one);
     }
 
-    // S_1(x, y) = next_mle(x, y): the successor predicate is exactly shift-by-1.
+    // S_1(x, y) = next_mle(x, y): the successor predicate is exactly
+    // shift-by-1.
     if c == 1 {
         return next_mle_eval(x, y, zero, one);
     }
@@ -351,7 +352,8 @@ mod tests {
                     "next_c[{b}] should be zero for c={c}"
                 );
             }
-            // Remaining entries should be nonzero (with overwhelming probability)
+            // Remaining entries should be nonzero (with overwhelming
+            // probability)
             let nonzero_count = next_c.evaluations[c..]
                 .iter()
                 .filter(|e| **e != zero_inner)

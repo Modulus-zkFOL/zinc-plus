@@ -5,19 +5,17 @@
 //! where the verifier-supplied addend is one of `{O, G, Q, G+Q}` chosen
 //! by the `(b_1[t], b_2[t])` bit pair. Implements:
 //!
-//! - **Row chaining**: a single chained `(W_X, W_Y, W_Z)` triple where
-//!   `up.X[t] = R_t` (the row's input) and `down.X[t] = R_{t+1}` (the
-//!   next row's input, written by this row's output-selection
-//!   constraint). No separate input/output columns.
-//! - **Init boundary**: row 0's `(X, Y, Z) = (PA_R_INIT_X, _Y, _Z)`,
-//!   the verifier-supplied starting point.
-//! - **Final boundary**: at the final row, Jacobian → affine
-//!   conversion, exposing `R_x_aff` for the verifier's
-//!   off-protocol `R_x mod n == r` check.
-//! - **Conditional add** via `S_ADD` selector: the addition formula is
-//!   inlined into the output-selection constraints — when `S_ADD = 1`,
-//!   `down.(X,Y,Z) = added`; when `S_ADD = 0`, `down.(X,Y,Z) =
-//!   doubled`.
+//! - **Row chaining**: a single chained `(W_X, W_Y, W_Z)` triple where `up.X[t]
+//!   = R_t` (the row's input) and `down.X[t] = R_{t+1}` (the next row's input,
+//!   written by this row's output-selection constraint). No separate
+//!   input/output columns.
+//! - **Init boundary**: row 0's `(X, Y, Z) = (PA_R_INIT_X, _Y, _Z)`, the
+//!   verifier-supplied starting point.
+//! - **Final boundary**: at the final row, Jacobian → affine conversion,
+//!   exposing `R_x_aff` for the verifier's off-protocol `R_x mod n == r` check.
+//! - **Conditional add** via `S_ADD` selector: the addition formula is inlined
+//!   into the output-selection constraints — when `S_ADD = 1`, `down.(X,Y,Z) =
+//!   added`; when `S_ADD = 0`, `down.(X,Y,Z) = doubled`.
 //!
 //! ## Constraint shape
 //!
@@ -45,16 +43,14 @@
 //!
 //! ## What's deferred
 //!
-//! - **Identity-aware initial step.** Starting from the Jacobian
-//!   identity `O = (1, 1, 0)` breaks the mixed addition formulas
-//!   (Z1=0 makes A=B=0). The verifier supplies a non-identity
-//!   `R_init`. Adding unified addition formulas to handle the
-//!   identity input is a follow-up.
-//! - **Bit columns and addend coordinates as derived publics.**
-//!   The verifier supplies both `(B_1, B_2)` bits (encoded as
-//!   `S_ADD`) and the corresponding `(PA_X_ADDEND, PA_Y_ADDEND)` per
-//!   row. No in-circuit constraint binds the addend to the bits —
-//!   that's a verifier-side check.
+//! - **Identity-aware initial step.** Starting from the Jacobian identity `O =
+//!   (1, 1, 0)` breaks the mixed addition formulas (Z1=0 makes A=B=0). The
+//!   verifier supplies a non-identity `R_init`. Adding unified addition
+//!   formulas to handle the identity input is a follow-up.
+//! - **Bit columns and addend coordinates as derived publics.** The verifier
+//!   supplies both `(B_1, B_2)` bits (encoded as `S_ADD`) and the corresponding
+//!   `(PA_X_ADDEND, PA_Y_ADDEND)` per row. No in-circuit constraint binds the
+//!   addend to the bits — that's a verifier-side check.
 
 use core::marker::PhantomData;
 
@@ -64,13 +60,12 @@ use rand::RngCore;
 use zinc_poly::{mle::DenseMultilinearExtension, univariate::dense::DensePolynomial};
 use zinc_uair::{
     ConstraintBuilder, PublicColumnLayout, ShiftSpec, TotalColumnLayout, TraceRow, Uair,
-    UairSignature, UairTrace,
-    ideal::ImpossibleIdeal,
+    UairSignature, UairTrace, ideal::ImpossibleIdeal,
 };
 
-use crate::GenerateRandomTrace;
-use crate::ecdsa_doubling::{
-    EC_FP_INT_LIMBS, EcdsaFpRing, SECP256K1_P_HALF_UINT, SECP256K1_P_UINT,
+use crate::{
+    GenerateRandomTrace,
+    ecdsa_doubling::{EC_FP_INT_LIMBS, EcdsaFpRing, SECP256K1_P_HALF_UINT, SECP256K1_P_UINT},
 };
 
 /// Number of Shamir doubling+add rounds. With `num_vars >= 9`,
@@ -126,10 +121,10 @@ pub mod cols {
     /// $\col{S\_FINAL}$); all other rows can be zero.
     pub const PA_Z_INV: usize = 13;
     /// Affine $x$-coordinate of the loop's final point
-    /// $R = (X[\mathrm{FINAL\_ROW}], Y[\mathrm{FINAL\_ROW}], Z[\mathrm{FINAL\_ROW}])$.
-    /// Only the row-$\mathrm{FINAL\_ROW}$ cell is consumed; the verifier
-    /// is expected to check $R_x \equiv r \pmod n$ off-protocol against
-    /// the signature scalar $r$.
+    /// $R = (X[\mathrm{FINAL\_ROW}], Y[\mathrm{FINAL\_ROW}],
+    /// Z[\mathrm{FINAL\_ROW}])$. Only the row-$\mathrm{FINAL\_ROW}$ cell is
+    /// consumed; the verifier is expected to check $R_x \equiv r \pmod n$
+    /// off-protocol against the signature scalar $r$.
     pub const PA_R_X: usize = 14;
     pub const NUM_INT_PUB: usize = 15;
 
@@ -269,7 +264,8 @@ where
         let g_y_scalar = const_scalar::<R>(R::from(0_u32));
 
         // Helper: build the addend coordinate from (b_1, b_2, Q, G+Q, G).
-        //   T_coord = b_1·G_coord + b_2·Q_coord + b_1·b_2·((G+Q)_coord − G_coord − Q_coord)
+        //   T_coord = b_1·G_coord + b_2·Q_coord + b_1·b_2·((G+Q)_coord −
+        // G_coord − Q_coord)
         let b1b2 = pa_b1.clone() * pa_b2;
         let make_addend = |q_col: &B::Expr, qg_col: &B::Expr, g_scalar: &Self::Scalar| -> B::Expr {
             // b_1 · G_coord
@@ -315,15 +311,12 @@ where
 
         // C-D4: Y_pa − 12·X³·Y² + 3·X²·X_pa + 8·Y⁴ = 0
         let x3_y_sq = x_sq.clone() * &x_y_sq;
-        let twelve_x3_y_sq =
-            mbs(&x3_y_sq, &twelve_scalar).expect("12·X³·Y² overflow");
+        let twelve_x3_y_sq = mbs(&x3_y_sq, &twelve_scalar).expect("12·X³·Y² overflow");
         let x_sq_x_pa = x_sq.clone() * x_pa;
-        let three_x2_xpa =
-            mbs(&x_sq_x_pa, &three_scalar).expect("3·X²·X_pa overflow");
+        let three_x2_xpa = mbs(&x_sq_x_pa, &three_scalar).expect("3·X²·X_pa overflow");
         let y_pow4 = y_sq.clone() * &y_sq;
         let eight_y_pow4 = mbs(&y_pow4, &eight_scalar).expect("8·Y⁴ overflow");
-        let d4_inner =
-            y_pa.clone() - &twelve_x3_y_sq + &three_x2_xpa + &eight_y_pow4;
+        let d4_inner = y_pa.clone() - &twelve_x3_y_sq + &three_x2_xpa + &eight_y_pow4;
         b.assert_zero(s_active.clone() * &d4_inner);
 
         // ===================================================================
@@ -333,14 +326,16 @@ where
         // ===================================================================
 
         // C-A1: C − T_x·Z_pa² + X_pa = 0
-        // T_x is degree 3 in trace cells (b_1·b_2·Q_x is deg-3 column-column-column),
-        // so the constraint reaches deg 5; ×s_active = deg 6.
+        // T_x is degree 3 in trace cells (b_1·b_2·Q_x is deg-3
+        // column-column-column), so the constraint reaches deg 5; ×s_active =
+        // deg 6.
         let z_pa_sq = z_pa.clone() * z_pa;
         let a1_inner = c.clone() + x_pa - &(t_x * &z_pa_sq);
         b.assert_zero(s_active.clone() * &a1_inner);
 
         // C-A2: D − T_y·Z_pa³ + Y_pa = 0
-        // T_y is degree 3; with z_pa_cube (deg 3) and s_active (deg 1), reaches deg 7.
+        // T_y is degree 3; with z_pa_cube (deg 3) and s_active (deg 1), reaches
+        // deg 7.
         let z_pa_cube = z_pa.clone() * &z_pa_sq;
         let a2_inner = d.clone() + y_pa - &(t_y * &z_pa_cube);
         b.assert_zero(s_active.clone() * &a2_inner);
@@ -373,15 +368,14 @@ where
         let o1_inner = down_x.clone() - x_pa - &s_add_x;
         b.assert_zero(s_active.clone() * &o1_inner);
 
-        // C-O2 (Y): down.Y − Y_pa − S_ADD·(3·D·X_pa·C² + D·C³ − D³ − Y_pa·C³ − Y_pa) = 0
+        // C-O2 (Y): down.Y − Y_pa − S_ADD·(3·D·X_pa·C² + D·C³ − D³ − Y_pa·C³ −
+        // Y_pa) = 0
         let d_cube = d.clone() * &d_sq;
         let d_x_pa_c_sq = d.clone() * &x_pa_c_sq;
-        let three_d_x_pa_c_sq =
-            mbs(&d_x_pa_c_sq, &three_scalar).expect("3·D·X_pa·C² overflow");
+        let three_d_x_pa_c_sq = mbs(&d_x_pa_c_sq, &three_scalar).expect("3·D·X_pa·C² overflow");
         let d_c_cube = d.clone() * &c_cube;
         let y_pa_c_cube = y_pa.clone() * &c_cube;
-        let y_add_minus_y_pa =
-            three_d_x_pa_c_sq + &d_c_cube - &d_cube - &y_pa_c_cube - y_pa;
+        let y_add_minus_y_pa = three_d_x_pa_c_sq + &d_c_cube - &d_cube - &y_pa_c_cube - y_pa;
         let s_add_y = s_add.clone() * &y_add_minus_y_pa;
         let o2_inner = down_y.clone() - y_pa - &s_add_y;
         b.assert_zero(s_active.clone() * &o2_inner);
@@ -494,13 +488,11 @@ fn rand_nonzero_fp<Rng: RngCore + ?Sized>(rng: &mut Rng) -> CbUint<EC_FP_INT_LIM
 
 fn inv_mod_p(a: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     let p_odd = Odd::new(SECP256K1_P_UINT).expect("p is odd");
-    a.invert_odd_mod(&p_odd).expect("a has no inverse mod p (a == 0?)")
+    a.invert_odd_mod(&p_odd)
+        .expect("a has no inverse mod p (a == 0?)")
 }
 
-fn mul_mod_p(
-    a: &CbUint<EC_FP_INT_LIMBS>,
-    b: &CbUint<EC_FP_INT_LIMBS>,
-) -> CbUint<EC_FP_INT_LIMBS> {
+fn mul_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, b: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     let wide: CbUint<{ EC_FP_INT_LIMBS * 2 }> = a.widening_mul(b).into();
     let p_wide: CbUint<{ EC_FP_INT_LIMBS * 2 }> = SECP256K1_P_UINT.resize();
     let p_wide_nz = NonZero::new(p_wide).expect("p is nonzero");
@@ -517,10 +509,7 @@ fn small_mul_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, k: u32) -> CbUint<EC_FP_INT_LIMB
     acc
 }
 
-fn sub_mod_p(
-    a: &CbUint<EC_FP_INT_LIMBS>,
-    b: &CbUint<EC_FP_INT_LIMBS>,
-) -> CbUint<EC_FP_INT_LIMBS> {
+fn sub_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, b: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     use crypto_bigint::CheckedSub;
     let p_nz = NonZero::new(SECP256K1_P_UINT).expect("p is nonzero");
     if a.checked_sub(b).is_some().into() {
@@ -839,8 +828,15 @@ mod tests {
         assert_eq!(count_max_degree::<U>(), 7);
         let degrees = count_constraint_degrees::<U>();
         // Spot-checks: at least one deg-7 (Y addend constraint); 3 init deg-2.
-        assert!(degrees.iter().any(|&d| d == 7), "expected at least one deg-7");
-        assert_eq!(degrees.iter().filter(|&&d| d == 2).count(), 3, "init = 3 deg-2");
+        assert!(
+            degrees.iter().any(|&d| d == 7),
+            "expected at least one deg-7"
+        );
+        assert_eq!(
+            degrees.iter().filter(|&&d| d == 2).count(),
+            3,
+            "init = 3 deg-2"
+        );
     }
 
     #[test]
@@ -855,8 +851,10 @@ mod tests {
     fn witness_satisfies_constraints_mod_p() {
         let num_vars = 9;
         let mut r = rng();
-        let trace = <EcdsaUair<Int<EC_FP_INT_LIMBS>> as GenerateRandomTrace<32>>::
-            generate_random_trace(num_vars, &mut r);
+        let trace =
+            <EcdsaUair<Int<EC_FP_INT_LIMBS>> as GenerateRandomTrace<32>>::generate_random_trace(
+                num_vars, &mut r,
+            );
         let n_rows = 1 << num_vars;
         assert_eq!(trace.int.len(), cols::NUM_INT);
 
@@ -906,17 +904,41 @@ mod tests {
 
                 // Output: down.X = next R = expected.next_x.
                 if t + 1 < n_rows {
-                    assert_eq!(read_uint(cols::W_X, t + 1), expected.next_x, "next X at {t}");
-                    assert_eq!(read_uint(cols::W_Y, t + 1), expected.next_y, "next Y at {t}");
-                    assert_eq!(read_uint(cols::W_Z, t + 1), expected.next_z, "next Z at {t}");
+                    assert_eq!(
+                        read_uint(cols::W_X, t + 1),
+                        expected.next_x,
+                        "next X at {t}"
+                    );
+                    assert_eq!(
+                        read_uint(cols::W_Y, t + 1),
+                        expected.next_y,
+                        "next Y at {t}"
+                    );
+                    assert_eq!(
+                        read_uint(cols::W_Z, t + 1),
+                        expected.next_z,
+                        "next Z at {t}"
+                    );
                 }
             }
 
             // Init boundary: row 0's R = PA_R_INIT.
             if init {
-                assert_eq!(read_uint(cols::W_X, t), read_uint(cols::PA_R_INIT_X, t), "init X at {t}");
-                assert_eq!(read_uint(cols::W_Y, t), read_uint(cols::PA_R_INIT_Y, t), "init Y at {t}");
-                assert_eq!(read_uint(cols::W_Z, t), read_uint(cols::PA_R_INIT_Z, t), "init Z at {t}");
+                assert_eq!(
+                    read_uint(cols::W_X, t),
+                    read_uint(cols::PA_R_INIT_X, t),
+                    "init X at {t}"
+                );
+                assert_eq!(
+                    read_uint(cols::W_Y, t),
+                    read_uint(cols::PA_R_INIT_Y, t),
+                    "init Y at {t}"
+                );
+                assert_eq!(
+                    read_uint(cols::W_Z, t),
+                    read_uint(cols::PA_R_INIT_Z, t),
+                    "init Z at {t}"
+                );
             }
 
             // Final-row check: no in-circuit constraint after dropping

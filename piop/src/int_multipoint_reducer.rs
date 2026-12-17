@@ -18,17 +18,17 @@
 //! # Reducer
 //!
 //! 1. Sample `gammas[j]` (n scalars) and `betas[t]` (T scalars) from the
-//!    Fiat–Shamir transcript — AFTER every `evals_t` has been absorbed by
-//!    the caller, otherwise a prover could choose the claimed evals to fit
-//!    the challenges.
+//!    Fiat–Shamir transcript — AFTER every `evals_t` has been absorbed by the
+//!    caller, otherwise a prover could choose the claimed evals to fit the
+//!    challenges.
 //! 2. `y_t = Σ_j gammas[j] · evals_t[j]`, `Y = Σ_t betas[t] · y_t`.
-//! 3. Degree-2 sumcheck on `Y = Σ_x P(x) · M(x)` with
-//!    `P(x) = Σ_j gammas[j] · v_j(x)` and `M(x) = Σ_t betas[t] · eq(x, r^(t))`.
+//! 3. Degree-2 sumcheck on `Y = Σ_x P(x) · M(x)` with `P(x) = Σ_j gammas[j] ·
+//!    v_j(x)` and `M(x) = Σ_t betas[t] · eq(x, r^(t))`.
 //! 4. The sumcheck output `(r*, v* = P(r*) · M(r*))` reduces every claim to
-//!    `P(r*) = v* / M(r*)`. The caller has the prover send the per-column
-//!    evals at `r*`, checks `Σ_j gammas[j] · eval*_j = P(r*)`, and opens the
-//!    int commitment once at `r*` with those evals (alpha-weighted by the
-//!    Zip+ per-polynomial alphas).
+//!    `P(r*) = v* / M(r*)`. The caller has the prover send the per-column evals
+//!    at `r*`, checks `Σ_j gammas[j] · eval*_j = P(r*)`, and opens the int
+//!    commitment once at `r*` with those evals (alpha-weighted by the Zip+
+//!    per-polynomial alphas).
 //!
 //! Soundness mirrors the bin reducer: β folds the claims, γ batches the
 //! columns, the sumcheck pins one point, and the Zip+ open binds `P(r*)`
@@ -89,15 +89,18 @@ where
 
         let n_hyper = 1usize << num_vars;
         for col in cols {
-            assert_eq!(col.evaluations.len(), n_hyper, "int column length must be 2^num_vars");
+            assert_eq!(
+                col.evaluations.len(),
+                n_hyper,
+                "int column length must be 2^num_vars"
+            );
         }
 
         // P(x) = Σ_j γ_j · v_j(x) on the hypercube: accumulated one column
         // at a time over a chunk of x (each column read contiguously and the
         // chunk's accumulator cache-resident) rather than one x at a time
         // across all columns (a `2^num_vars`-strided gather per x).
-        let p_evals: Vec<F::Inner> =
-            weighted_column_sum::<F>(cols, &gammas, n_hyper, field_cfg);
+        let p_evals: Vec<F::Inner> = weighted_column_sum::<F>(cols, &gammas, n_hyper, field_cfg);
         let p_mle =
             DenseMultilinearExtension::from_evaluations_vec(num_vars, p_evals, zero_inner.clone());
 
@@ -151,7 +154,11 @@ where
         let y_t: Vec<F> = claims
             .iter()
             .map(|c| {
-                assert_eq!(c.evals.len(), n_cols, "claim must carry one eval per int col");
+                assert_eq!(
+                    c.evals.len(),
+                    n_cols,
+                    "claim must carry one eval per int col"
+                );
                 c.evals
                     .iter()
                     .zip(gammas.iter())
@@ -170,8 +177,13 @@ where
             });
         }
 
-        let sub =
-            MLSumcheck::verify_as_subprotocol(transcript, num_vars, 2, &proof.sumcheck_proof, field_cfg)?;
+        let sub = MLSumcheck::verify_as_subprotocol(
+            transcript,
+            num_vars,
+            2,
+            &proof.sumcheck_proof,
+            field_cfg,
+        )?;
         let r_star = sub.point.clone();
         let m_at_r_star = m_evaluation_at_point(claims, &betas, &r_star, field_cfg)?;
         if m_at_r_star == zero {
@@ -249,18 +261,28 @@ mod tests {
     const_monty_params!(TestParams, U128, "00000000b933426489189cb5b47d567f");
     type F = ConstMontyField<TestParams, { U128::LIMBS }>;
 
-    fn rand_col(n_vars: usize, rng: &mut impl RngCore) -> DenseMultilinearExtension<<F as crypto_primitives::Field>::Inner> {
+    fn rand_col(
+        n_vars: usize,
+        rng: &mut impl RngCore,
+    ) -> DenseMultilinearExtension<<F as crypto_primitives::Field>::Inner> {
         let len = 1usize << n_vars;
-        let evals = (0..len).map(|_| F::from(rng.next_u64()).into_inner()).collect();
+        let evals = (0..len)
+            .map(|_| F::from(rng.next_u64()).into_inner())
+            .collect();
         DenseMultilinearExtension::from_evaluations_vec(n_vars, evals, F::from(0u64).into_inner())
     }
 
-    fn eval_at(col: &DenseMultilinearExtension<<F as crypto_primitives::Field>::Inner>, point: &[F]) -> F {
+    fn eval_at(
+        col: &DenseMultilinearExtension<<F as crypto_primitives::Field>::Inner>,
+        point: &[F],
+    ) -> F {
         let eq = zinc_poly::utils::build_eq_x_r_vec(point, &()).unwrap();
         col.evaluations
             .iter()
             .zip(eq.iter())
-            .fold(F::from(0u64), |acc, (v, e)| acc + F::new_unchecked_with_cfg(v.clone(), &()) * e)
+            .fold(F::from(0u64), |acc, (v, e)| {
+                acc + F::new_unchecked_with_cfg(v.clone(), &()) * e
+            })
     }
 
     #[test]
@@ -279,10 +301,12 @@ mod tests {
 
         let mut p_ts = Blake3Transcript::new();
         let (proof, p_red) =
-            IntMultipointReducer::<F>::prove(&mut p_ts, &cols, &claims, n_vars, &cfg).expect("prove");
+            IntMultipointReducer::<F>::prove(&mut p_ts, &cols, &claims, n_vars, &cfg)
+                .expect("prove");
         let mut v_ts = Blake3Transcript::new();
-        let v_red = IntMultipointReducer::<F>::verify(&mut v_ts, &proof, &claims, cols.len(), n_vars, &cfg)
-            .expect("verify");
+        let v_red =
+            IntMultipointReducer::<F>::verify(&mut v_ts, &proof, &claims, cols.len(), n_vars, &cfg)
+                .expect("verify");
         assert_eq!(p_red.point, v_red.point);
         assert_eq!(p_red.gammas_flat, v_red.gammas_flat);
         assert_eq!(p_red.p_eval, v_red.p_eval);
@@ -290,7 +314,9 @@ mod tests {
         let direct = cols
             .iter()
             .zip(v_red.gammas_flat.iter())
-            .fold(F::from(0u64), |acc, (c, g)| acc + g.clone() * eval_at(c, &v_red.point));
+            .fold(F::from(0u64), |acc, (c, g)| {
+                acc + g.clone() * eval_at(c, &v_red.point)
+            });
         assert_eq!(direct, v_red.p_eval);
     }
 
@@ -301,14 +327,18 @@ mod tests {
         let n_vars = 5;
         let cols: Vec<_> = (0..2).map(|_| rand_col(n_vars, &mut rng)).collect();
         let point: Vec<F> = (0..n_vars).map(|_| F::from(rng.next_u64())).collect();
-        let mut claim = IntClaim { point: point.clone(), evals: cols.iter().map(|c| eval_at(c, &point)).collect() };
+        let mut claim = IntClaim {
+            point: point.clone(),
+            evals: cols.iter().map(|c| eval_at(c, &point)).collect(),
+        };
         claim.evals[1] = claim.evals[1].clone() + F::from(1u64);
         let claims = vec![claim];
         let mut p_ts = Blake3Transcript::new();
-        let (proof, _) =
-            IntMultipointReducer::<F>::prove(&mut p_ts, &cols, &claims, n_vars, &cfg).expect("prove");
+        let (proof, _) = IntMultipointReducer::<F>::prove(&mut p_ts, &cols, &claims, n_vars, &cfg)
+            .expect("prove");
         let mut v_ts = Blake3Transcript::new();
-        let res = IntMultipointReducer::<F>::verify(&mut v_ts, &proof, &claims, cols.len(), n_vars, &cfg);
+        let res =
+            IntMultipointReducer::<F>::verify(&mut v_ts, &proof, &claims, cols.len(), n_vars, &cfg);
         assert!(matches!(res, Err(ReducerError::ClaimedSumMismatch { .. })));
     }
 }

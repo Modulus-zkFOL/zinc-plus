@@ -57,15 +57,14 @@ pub struct Round1Output<F> {
 /// pre-fold).
 ///
 /// Contract:
-/// - `round_1_message` is invoked *before* the verifier samples `r_1`.
-///   It must produce the same message a faithful run of standard
-///   `prove_round` would have emitted from the group's `poly`.
-/// - `fold_with_r1` is invoked *after* `r_1` is sampled. It consumes
-///   the fast-path data and returns the post-round-1 MLEs (size
-///   `2^(num_vars - 1)`), in the same order/shape the group's
-///   `comb_fn` expects. The framework places these into the prover
-///   state and sets `skip_next_fold = true` so the standard path does
-///   not double-fold them in round 2.
+/// - `round_1_message` is invoked *before* the verifier samples `r_1`. It must
+///   produce the same message a faithful run of standard `prove_round` would
+///   have emitted from the group's `poly`.
+/// - `fold_with_r1` is invoked *after* `r_1` is sampled. It consumes the
+///   fast-path data and returns the post-round-1 MLEs (size `2^(num_vars -
+///   1)`), in the same order/shape the group's `comb_fn` expects. The framework
+///   places these into the prover state and sets `skip_next_fold = true` so the
+///   standard path does not double-fold them in round 2.
 pub trait Round1FastPath<F: PrimeField>: Send + Sync {
     fn round_1_message(&self, config: &F::Config) -> Round1Output<F>;
     fn fold_with_r1(
@@ -414,7 +413,8 @@ impl<F: FromPrimitiveWithConfig> MultiDegreeSumcheck<F> {
                 .map(|(state, comb_fn)| state.prove_round(&verifier_msg, comb_fn, config))
                 .collect();
 
-            // Sequential: absorb in deterministic order, sample one shared challenge
+            // Sequential: absorb in deterministic order, sample one shared
+            // challenge
             for msg in &round_msgs {
                 transcript.absorb_random_field_slice(&msg.0.tail_evaluations, &mut buf);
             }

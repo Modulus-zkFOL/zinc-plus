@@ -14,42 +14,44 @@
 //!
 //! Covered constraint families, for every active row `t`:
 //!
-//! 1. `Sigma_0` rotation:  `a_hat · rho_Sig0 − Sig0_hat − 2·ov_Sig0 ∈ (X^32 − 1)`
-//! 2. `Sigma_1` rotation:  `e_hat · rho_Sig1 − Sig1_hat − 2·ov_Sig1 ∈ (X^32 − 1)`
-//! 4. `sigma_0` row-local Q[X] equality (with bit-XOR overflow):
-//!    `ROT^25(W) + ROT^14(W) + SHIFTR^3(W) − lsig0_hat − 2·ov_lsig0 == 0`
-//!    where `ROT^c(W)` and `SHIFTR^c(W)` are CPR bit-op virtual columns
-//!    over `W` (declared in `signature()`'s `bit_op_specs`). Replaces
-//!    the previous `(X^32 − 1)` ideal lift and the C3 right-shift
-//!    decomposition constraint: ROT/SHIFTR virtual columns are mod
-//!    `X^32` by construction.
-//! 6. `sigma_1` row-local Q[X] equality:
-//!    `ROT^15(W) + ROT^13(W) + SHIFTR^10(W) − lsig1_hat − 2·ov_lsig1 == 0`
-//! 7. Message-schedule modular sum:
-//!    `s_sched · (W[t] − W[t-16] − sigma_0(W[t-15]) − W[t-7] − sigma_1(W[t-2])
+//! 1. `Sigma_0` rotation:  `a_hat · rho_Sig0 − Sig0_hat − 2·ov_Sig0 ∈ (X^32 −
+//!    1)`
+//! 2. `Sigma_1` rotation:  `e_hat · rho_Sig1 − Sig1_hat − 2·ov_Sig1 ∈ (X^32 −
+//!    1)`
+//! 4. `sigma_0` row-local Q[X] equality (with bit-XOR overflow): `ROT^25(W) +
+//!    ROT^14(W) + SHIFTR^3(W) − lsig0_hat − 2·ov_lsig0 == 0` where `ROT^c(W)`
+//!    and `SHIFTR^c(W)` are CPR bit-op virtual columns over `W` (declared in
+//!    `signature()`'s `bit_op_specs`). Replaces the previous `(X^32 − 1)` ideal
+//!    lift and the C3 right-shift decomposition constraint: ROT/SHIFTR virtual
+//!    columns are mod `X^32` by construction.
+//! 6. `sigma_1` row-local Q[X] equality: `ROT^15(W) + ROT^13(W) + SHIFTR^10(W)
+//!    − lsig1_hat − 2·ov_lsig1 == 0`
+//! 7. Message-schedule modular sum: `s_sched · (W[t] − W[t-16] −
+//!    sigma_0(W[t-15]) − W[t-7] − sigma_1(W[t-2])
 //!      + 2·X^31 · mu_W[t]) ∈ (X − 2)`,
 //!    expressed at anchor row `k = t − 16` with forward shifts. Because
 //!    `DensePolynomial<R, 32>` can't hold `X^32`, we use `2·X^31` — same
 //!    value `2^32` when evaluated at `X = 2`.
-//! 8. Register-update `a`:
-//!    `s_upd · (a[t+1] − (h[t] + Sigma_1(e[t]) + Ch[t] + K[t] + W[t]
-//!                        + Sigma_0(a[t]) + Maj[t]) + 2·X^31 · mu_a[t]) ∈ (X − 2)`
+//! 8. Register-update `a`: `s_upd · (a[t+1] − (h[t] + Sigma_1(e[t]) + Ch[t] +
+//!    K[t] + W[t]
+//!                        + Sigma_0(a[t]) + Maj[t]) + 2·X^31 · mu_a[t]) ∈ (X −
+//!                          2)`
 //!    where `h[t] = e[t-3]` under the SHA-256 shift-register trick. Anchored
 //!    at row `k = t − 3`; shifts 0..4 on `w_a`, `w_e`, plus shift 3 on all
 //!    per-row quantities.
-//! 9. Register-update `e`:
-//!    `s_upd · (e[t+1] − (d[t] + h[t] + Sigma_1(e[t]) + Ch[t] + K[t] + W[t])
+//! 9. Register-update `e`: `s_upd · (e[t+1] − (d[t] + h[t] + Sigma_1(e[t]) +
+//!    Ch[t] + K[t] + W[t])
 //!              + 2·X^31 · mu_e[t]) ∈ (X − 2)`
 //!    where `d[t] = a[t-3]`.
 //! 10. Init boundary:  `s_init  · (a_hat − y_a_public) == 0`  (row 0).
-//! 11. Final boundary (a-family): `s_final · (a_hat − y_a_public) == 0`
-//!     applied at rows `n−4 .. n−1`. `y_a_public` is a dual-purpose column:
-//!     it carries the initial `a` at row 0 and the final `(d, c, b, a)` values
-//!     at rows `n−4, n−3, n−2, n−1`, with zeros everywhere in between. Under
-//!     the SHA-256 shift-register convention, `a[t]` at the last round *is*
-//!     the final `a`; `a[t−1]` is the final `b`; etc., so placing the
-//!     values in the `a` column at consecutive rows at the end of the trace
-//!     correctly encodes `(y_a, y_b, y_c, y_d)`.
+//! 11. Final boundary (a-family): `s_final · (a_hat − y_a_public) == 0` applied
+//!     at rows `n−4 .. n−1`. `y_a_public` is a dual-purpose column: it carries
+//!     the initial `a` at row 0 and the final `(d, c, b, a)` values at rows
+//!     `n−4, n−3, n−2, n−1`, with zeros everywhere in between. Under the
+//!     SHA-256 shift-register convention, `a[t]` at the last round *is* the
+//!     final `a`; `a[t−1]` is the final `b`; etc., so placing the values in the
+//!     `a` column at consecutive rows at the end of the trace correctly encodes
+//!     `(y_a, y_b, y_c, y_d)`.
 //!
 //! Ch and Maj are left as **free witness columns** (bit-polys, unenforced
 //! against the true boolean function). A spec-faithful implementation would
@@ -62,8 +64,10 @@
 //! σ_0/σ_1 instead route through CPR bit-op virtual columns — see
 //! below):
 //!
-//! - `rho_Sig0(X) = X^30 + X^19 + X^10`     (= `X^{32-2} + X^{32-13} + X^{32-22}`)
-//! - `rho_Sig1(X) = X^26 + X^21 + X^7`      (= `X^{32-6} + X^{32-11} + X^{32-25}`)
+//! - `rho_Sig0(X) = X^30 + X^19 + X^10`     (= `X^{32-2} + X^{32-13} +
+//!   X^{32-22}`)
+//! - `rho_Sig1(X) = X^26 + X^21 + X^7`      (= `X^{32-6} + X^{32-11} +
+//!   X^{32-25}`)
 //!
 //! The full σ_0/σ_1 expressions
 //! `sigma_0(W) = ROTR(W, 7) ⊕ ROTR(W, 18) ⊕ SHR(W, 3)` and
@@ -137,13 +141,12 @@
 //! per-bit slices forces it into `{0, 1}^32` per coefficient:
 //!
 //! - `r_ch1[k] = e[k+2] + e[k+1] − 2·u_ef[k+2]`                   (Ch eq 62)
-//! - `r_ch2[k] = e[k+2] − e[k]   + 2·u_{¬e,g}[k+2] + 2·comp_ch2[k]`
-//!     — alt complement form of `(1₃₂ − e[t]) + e[t−2] − 2·u_{¬e,g}[t]`;
-//!     per coefficient `r_orig + r_alt = 1`, so both are bit-valid
-//!     simultaneously and the `1₃₂` constant is dropped from the
-//!     virtual-source enum                                        (Ch eq 63)
-//! - `r_maj[k] = a[k] + a[k+1] + a[k+2] − 2·Maj[k+2] − 2·comp_maj[k]`
-//!                                                                (Maj eq 64)
+//! - `r_ch2[k] = e[k+2] − e[k]   + 2·u_{¬e,g}[k+2] + 2·comp_ch2[k]` — alt
+//!   complement form of `(1₃₂ − e[t]) + e[t−2] − 2·u_{¬e,g}[t]`; per
+//!   coefficient `r_orig + r_alt = 1`, so both are bit-valid simultaneously and
+//!   the `1₃₂` constant is dropped from the virtual-source enum (Ch eq 63)
+//! - `r_maj[k] = a[k] + a[k+1] + a[k+2] − 2·Maj[k+2] − 2·comp_maj[k]` (Maj eq
+//!   64)
 //!
 //! With `u_ef`, `u_{¬e,g}`, `Maj` set on every row by their truth tables
 //! (the trace builder does this unconditionally), per-row residuals
@@ -156,12 +159,12 @@
 //! compensators `PA_R_CH2_COMP` / `PA_R_MAJ_COMP` carry the bit pattern
 //! that absorbs the off-trace zero-padding (zero on every other row).
 //! - **K column** is populated with random integers rather than the
-//!   SHA-256-specified round constants. Both prover and verifier see the
-//!   same values (it's a public column), so the round-trip succeeds; a
-//!   full SHA-256 implementation would pin these.
+//!   SHA-256-specified round constants. Both prover and verifier see the same
+//!   values (it's a public column), so the round-trip succeeds; a full SHA-256
+//!   implementation would pin these.
 //! - **Initial-state public inputs for `e`, `d = a[t-3]`, `h = e[t-3]`** —
-//!   these would let a verifier pin the initial compression state. The
-//!   init boundary currently only constrains `a[0] = pa_a[0]`.
+//!   these would let a verifier pin the initial compression state. The init
+//!   boundary currently only constrains `a[0] = pa_a[0]`.
 
 use core::marker::PhantomData;
 
@@ -170,8 +173,7 @@ use rand::RngCore;
 use zinc_poly::{
     mle::DenseMultilinearExtension,
     univariate::{
-        binary::BinaryPoly, dense::DensePolynomial,
-        dynamic::over_field::DynamicPolynomialF,
+        binary::BinaryPoly, dense::DensePolynomial, dynamic::over_field::DynamicPolynomialF,
     },
 };
 use zinc_uair::{
@@ -215,10 +217,10 @@ impl<R: Semiring> Ideal for Sha256Ideal<R> {}
 
 // We implement `IdealCheck` directly on `Sha256Ideal<F>` (the local type)
 // rather than on `IdealOrZero<Sha256Ideal<F>>` to respect the orphan rule.
-// The projection closure in `protocol/src/lib.rs` converts `IdealOrZero::NonZero`
-// variants into a `Sha256Ideal<F>`; zero ideals are filtered out before the
-// closure runs (see `piop/src/ideal_check.rs:287`), so this path never needs
-// to represent `IdealOrZero::Zero` as an `IdealOverF`.
+// The projection closure in `protocol/src/lib.rs` converts
+// `IdealOrZero::NonZero` variants into a `Sha256Ideal<F>`; zero ideals are
+// filtered out before the closure runs (see `piop/src/ideal_check.rs:287`), so
+// this path never needs to represent `IdealOrZero::Zero` as an `IdealOverF`.
 impl<F> IdealCheck<DynamicPolynomialF<F>> for Sha256Ideal<F>
 where
     F: PrimeField,
@@ -367,7 +369,7 @@ pub mod cols {
     // witness and the verifier no longer needs an out-of-band
     // public-structure check on them.
     pub const S_ACTIVE_SCHED: usize = 4; // public: 1 on C7's active range [start, start+48) per compression
-    pub const S_ACTIVE_UPD: usize = 5;   // public: 1 on C8/C9's active range [start, start+64) per compression
+    pub const S_ACTIVE_UPD: usize = 5; // public: 1 on C8/C9's active range [start, start+64) per compression
     // (For C12/C13 the active range is the junction window
     // [start+64, start+68), which is exactly where `S_FEEDFORWARD` is
     // 1 — no separate selector needed.)
@@ -387,11 +389,11 @@ pub mod cols {
     //   - SCHED (C7):         k ∈ [start, start + 48)
     //   - UPD (C8/C9):        k ∈ [start, start + 64)
     //   - JUNCTION (C12/C13): k ∈ [start + 64, start + 68)
-    pub const PA_C_C7: usize = 6;     // witness: compensator for C7 (sched_anch)
-    pub const PA_C_C8: usize = 7;     // witness: compensator for C8 (upd_anch a)
-    pub const PA_C_C9: usize = 8;     // witness: compensator for C9 (upd_anch e)
-    pub const PA_C_FF_A: usize = 9;   // witness: compensator for C12 (feed-forward a-half)
-    pub const PA_C_FF_E: usize = 10;  // witness: compensator for C13 (feed-forward e-half)
+    pub const PA_C_C7: usize = 6; // witness: compensator for C7 (sched_anch)
+    pub const PA_C_C8: usize = 7; // witness: compensator for C8 (upd_anch a)
+    pub const PA_C_C9: usize = 8; // witness: compensator for C9 (upd_anch e)
+    pub const PA_C_FF_A: usize = 9; // witness: compensator for C12 (feed-forward a-half)
+    pub const PA_C_FF_E: usize = 10; // witness: compensator for C13 (feed-forward e-half)
 
     /// Total number of int columns.
     ///
@@ -509,11 +511,11 @@ where
         // `down.bit_op` and the (X^32 − 1) modular lift goes away:
         // ROT/SHIFTR virtual columns are mod X^32 by construction.
         let bit_op_specs: Vec<BitOpSpec> = vec![
-            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(25)),    // σ_0: ROTR^7
-            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(14)),    // σ_0: ROTR^18
-            BitOpSpec::new(cols::FLAT_W_W, BitOp::ShiftR(3)),  // σ_0: SHR^3
-            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(15)),    // σ_1: ROTR^17
-            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(13)),    // σ_1: ROTR^19
+            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(25)), // σ_0: ROTR^7
+            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(14)), // σ_0: ROTR^18
+            BitOpSpec::new(cols::FLAT_W_W, BitOp::ShiftR(3)), // σ_0: SHR^3
+            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(15)), // σ_1: ROTR^17
+            BitOpSpec::new(cols::FLAT_W_W, BitOp::Rot(13)), // σ_1: ROTR^19
             BitOpSpec::new(cols::FLAT_W_W, BitOp::ShiftR(10)), // σ_1: SHR^10
             // Bit-op virtuals over W_MU_PACKED for extracting each
             // carry from its bit slice. The C7/C8/C9/C12/C13
@@ -521,10 +523,10 @@ where
             // `2^32 · ShiftR(k_low) − 2^{32+w} · ShiftR(k_low+w)`.
             // ShiftR(10) is also assert_zero'd by C22 to pin
             // positions 10..31 to 0.
-            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(2)),  // skips mu_W
-            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(5)),  // skips mu_W + mu_a
-            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(8)),  // skips through mu_e
-            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(9)),  // keeps mu_ff_e + (high)
+            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(2)), // skips mu_W
+            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(5)), // skips mu_W + mu_a
+            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(8)), // skips through mu_e
+            BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(9)), // keeps mu_ff_e + (high)
             BitOpSpec::new(cols::FLAT_W_MU_PACKED, BitOp::ShiftR(10)), // (high) — must be 0
         ];
         // Witness-relative col indices (post-public) for virtual specs.
@@ -748,10 +750,10 @@ where
         let down_w_shr3 = &down.bit_op[4]; //  σ_0: SHR^3
         let down_w_shr10 = &down.bit_op[5]; // σ_1: SHR^10
         // Bit-extraction shifts on W_MU_PACKED.
-        let down_w_mu_packed_shr2 = &down.bit_op[6];   // skips mu_W
-        let down_w_mu_packed_shr5 = &down.bit_op[7];   // skips mu_W + mu_a
-        let down_w_mu_packed_shr8 = &down.bit_op[8];   // skips through mu_e
-        let down_w_mu_packed_shr9 = &down.bit_op[9];   // keeps only mu_ff_e + (high)
+        let down_w_mu_packed_shr2 = &down.bit_op[6]; // skips mu_W
+        let down_w_mu_packed_shr5 = &down.bit_op[7]; // skips mu_W + mu_a
+        let down_w_mu_packed_shr8 = &down.bit_op[8]; // skips through mu_e
+        let down_w_mu_packed_shr9 = &down.bit_op[9]; // keeps only mu_ff_e + (high)
         let down_w_mu_packed_shr10 = &down.bit_op[10]; // (high) — must be 0
 
         // Ideals.
@@ -777,8 +779,7 @@ where
         let const_2_to_35 = const_scalar::<R>(pow_two::<R>(35));
 
         // mu_X contributions (each evaluates to `2^32 · mu_X` at X=2).
-        let mu_w_contrib = mbs(w_mu_packed, &const_2_to_32)
-            .expect("2^32 · w_mu_packed overflow")
+        let mu_w_contrib = mbs(w_mu_packed, &const_2_to_32).expect("2^32 · w_mu_packed overflow")
             - &mbs(down_w_mu_packed_shr2, &const_2_to_34)
                 .expect("2^34 · ShiftR(2)(w_mu_packed) overflow");
         let mu_a_contrib = mbs(down_w_mu_packed_shr2, &const_2_to_32)
@@ -807,7 +808,8 @@ where
         // Constraint 1: Sigma_0 rotation, Q[X]-lifted.
         //   (a_hat · rho_sig0 − sig0_hat − 2 · ov_sig0) ∈ (X^32 − 1)
         b.assert_in_ideal(
-            mbs(w_a, &rho_sig0).expect("a · rho_sig0 overflow") - w_sig0
+            mbs(w_a, &rho_sig0).expect("a · rho_sig0 overflow")
+                - w_sig0
                 - &mbs(pa_ov_sig0, &two_scalar).expect("2 · ov_sig0 overflow"),
             &ideal_rot_xw1,
         );
@@ -815,7 +817,8 @@ where
         // Constraint 2: Sigma_1 rotation, Q[X]-lifted.
         //   (e_hat · rho_sig1 − sig1_hat − 2 · ov_sig1) ∈ (X^32 − 1)
         b.assert_in_ideal(
-            mbs(w_e, &rho_sig1).expect("e · rho_sig1 overflow") - w_sig1
+            mbs(w_e, &rho_sig1).expect("e · rho_sig1 overflow")
+                - w_sig1
                 - &mbs(pa_ov_sig1, &two_scalar).expect("2 · ov_sig1 overflow"),
             &ideal_rot_xw1,
         );
@@ -828,41 +831,41 @@ where
         // coefficient sum {0..3} → bit XOR.
         //   ROT^25(W) + ROT^14(W) + SHIFTR^3(W) − lsig0 − 2 · pa_ov_lsig0 == 0
         b.assert_zero(
-            down_w_rot25.clone() + down_w_rot14 + down_w_shr3 - w_lsig0
+            down_w_rot25.clone() + down_w_rot14 + down_w_shr3
+                - w_lsig0
                 - &mbs(pa_ov_lsig0, &two_scalar).expect("2 · ov_lsig0 overflow"),
         );
 
         // Constraint 6 (was σ_1 (X^32 − 1) ideal-lift): σ_1 analogue of C4.
         //   ROT^15(W) + ROT^13(W) + SHIFTR^10(W) − lsig1 − 2 · pa_ov_lsig1 == 0
         b.assert_zero(
-            down_w_rot15.clone() + down_w_rot13 + down_w_shr10 - w_lsig1
+            down_w_rot15.clone() + down_w_rot13 + down_w_shr10
+                - w_lsig1
                 - &mbs(pa_ov_lsig1, &two_scalar).expect("2 · ov_lsig1 overflow"),
         );
 
         // Constraint 7: Message-schedule modular sum, anchored at k = t − 16.
-        //   (W[k+16] − W[k] − sigma_0(W[k+1]_row) − W[k+9] − sigma_1(W[k+14]_row)
+        //   (W[k+16] − W[k] − sigma_0(W[k+1]_row) − W[k+9] −
+        // sigma_1(W[k+14]_row)
         //                   + 2·X^31 · mu_W[k+16] + pa_c_c7) ∈ (X − 2)
         //
         // Notes:
         // - Our σ_0/σ_1 columns are row-local (lsig0[r] = σ_0(W[r])), so the
         //   spec's "sigma_0(W[t-15])" is our lsig0 at row k+1, and
         //   "sigma_1(W[t-2])" is our lsig1 at row k+14.
-        // - `2·X^31` stands in for `X^32` — they coincide when evaluated at
-        //   X = 2, which is where the (X − 2) ideal check lives.
-        // - `pa_c_c7` is a witness compensator column: zero on the active
-        //   range (rows 0..=n−17), and equal to `−inner(2)` mod p on inactive
-        //   rows so the sum lies in (X − 2) everywhere. The zero-on-active-
-        //   range property is pinned in-circuit by C18:
-        //   `pa_c_c7 · S_ACTIVE_SCHED = 0`.
+        // - `2·X^31` stands in for `X^32` — they coincide when evaluated at X =
+        //   2, which is where the (X − 2) ideal check lives.
+        // - `pa_c_c7` is a witness compensator column: zero on the active range
+        //   (rows 0..=n−17), and equal to `−inner(2)` mod p on inactive rows so
+        //   the sum lies in (X − 2) everywhere. The zero-on-active- range
+        //   property is pinned in-circuit by C18: `pa_c_c7 · S_ACTIVE_SCHED =
+        //   0`.
         // mu_W is now read from the up row (chained-comp re-anchoring
         // stores each carry at its constraint's anchor row, not at
         // spec-row t). `mu_w_contrib` evaluates to `2^32 · mu_W` at X=2.
-        let sched_inner = down_w_w_sh16.clone()
-            - w_big_w
-            - down_w_lsig0_sh1
-            - down_w_w_sh9
-            - down_w_lsig1_sh14
-            + &mu_w_contrib;
+        let sched_inner =
+            down_w_w_sh16.clone() - w_big_w - down_w_lsig0_sh1 - down_w_w_sh9 - down_w_lsig1_sh14
+                + &mu_w_contrib;
         b.assert_in_ideal(sched_inner + pa_c_c7, &ideal_rot_x2);
 
         // Constraint 8: Register-update for `a`, anchored at k = t − 3.
@@ -891,7 +894,7 @@ where
             - down_w_w_sh3                // W[t]
             - down_w_sig0_sh3             // Sigma_0(a[t])
             - down_w_maj_sh3              // Maj[t]
-            + &mu_a_contrib;              // = 2^32 · mu_a (bits 2-4 of W_MU_PACKED)
+            + &mu_a_contrib; // = 2^32 · mu_a (bits 2-4 of W_MU_PACKED)
         b.assert_in_ideal(a_update_inner + pa_c_c8, &ideal_rot_x2);
 
         // Constraint 9: Register-update for `e`, anchored at k = t − 3.
@@ -908,7 +911,7 @@ where
             - down_w_u_neg_e_g_sh3
             - down_pa_k_sh3
             - down_w_w_sh3
-            + &mu_e_contrib;              // = 2^32 · mu_e (bits 5-7 of W_MU_PACKED)
+            + &mu_e_contrib; // = 2^32 · mu_e (bits 5-7 of W_MU_PACKED)
         b.assert_in_ideal(e_update_inner + pa_c_c9, &ideal_rot_x2);
 
         // C13–C15 (B_1/B_2/B_3 materialization identities) are gone:
@@ -958,18 +961,12 @@ where
         // Keeps C12 at degree 1 in the trace MLEs (preserving MLE-first
         // eligibility) and avoids a multiplicative selector that would
         // push the effective max degree to 2.
-        let ff_a_inner = down_w_a_sh4.clone()
-            - w_a
-            - pa_a
-            + &mu_ff_a_contrib;           // = 2^32 · mu_ff_a (bit 8 of W_MU_PACKED)
+        let ff_a_inner = down_w_a_sh4.clone() - w_a - pa_a + &mu_ff_a_contrib; // = 2^32 · mu_ff_a (bit 8 of W_MU_PACKED)
         b.assert_in_ideal(ff_a_inner + pa_c_ff_a, &ideal_rot_x2);
 
         // Constraint 13 (feed-forward, e-family). Mirrors C12 on the
         // e-half via `pa_c_ff_e`. mu_ff_e from bit 9 of W_MU_PACKED.
-        let ff_e_inner = down_w_e_sh4.clone()
-            - w_e
-            - pa_e
-            + &mu_ff_e_contrib;
+        let ff_e_inner = down_w_e_sh4.clone() - w_e - pa_e + &mu_ff_e_contrib;
         b.assert_in_ideal(ff_e_inner + pa_c_ff_e, &ideal_rot_x2);
 
         // Constraint 16: message init (Table 9 row 77). For each
@@ -1104,17 +1101,14 @@ fn pow_two<R: ConstSemiring>(k: u32) -> R {
 /// so the C8/C9 read at anchor `k = start + j` (which references
 /// `down.pa_K^↓3 = pa_K[k+3]`) lands on the right round constant.
 pub const K_CANONICAL: [u32; 64] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
 #[inline]
@@ -1168,12 +1162,7 @@ fn maj(x: u32, y: u32, z: u32) -> u32 {
 /// Per the module doc, for the rho patterns we use (3 or 2 nonzero terms)
 /// each per-position quotient fits in `{0, 1}`; the returned word is
 /// therefore a valid 32-bit bit-polynomial.
-fn rotation_overflow(
-    input_bits: u32,
-    rho_positions: &[usize],
-    s0_bits: u32,
-    out_bits: u32,
-) -> u32 {
+fn rotation_overflow(input_bits: u32, rho_positions: &[usize], s0_bits: u32, out_bits: u32) -> u32 {
     // Compute the Z[X] product coefficients of `input · rho`.
     let mut prod = [0u32; 64];
     for i in 0..32 {
@@ -1276,15 +1265,13 @@ where
         // M_i) + H_i mod 2^32` componentwise. Compression i ∈ [0, N) uses
         // rows [i·RPC, (i+1)·RPC) where RPC = ROWS_PER_COMP = 68:
         //   - rows [start, start+4):    init prefix (= H_i, pinned to pa_a/pa_e
-        //                               by S_INIT_PREFIX). Under the shift-
-        //                               register convention, w_a[start+j] holds
-        //                               H_i's (d, c, b, a) for j=0..3, w_e[start+j]
-        //                               holds H_i's (h, g, f, e).
+        //     by S_INIT_PREFIX). Under the shift- register convention,
+        //     w_a[start+j] holds H_i's (d, c, b, a) for j=0..3, w_e[start+j]
+        //     holds H_i's (h, g, f, e).
         //   - rows [start+4, start+68): 64 round-update outputs.
         //   - rows [start+64, start+68): "junction window" — w_a/w_e hold
-        //                                internal_final_i; pa_a/pa_e hold a SECOND
-        //                                copy of H_i so the feed-forward constraint
-        //                                can read the prior init via `up.pa_a`.
+        //     internal_final_i; pa_a/pa_e hold a SECOND copy of H_i so the
+        //     feed-forward constraint can read the prior init via `up.pa_a`.
         // After the last compression, rows [N·RPC, N·RPC+4) hold the H_N output
         // prefix, pinned by S_INIT_PREFIX in the same way.
         //
@@ -1345,11 +1332,10 @@ where
                 pa_e_vals[start + j] = h_e[j];
             }
 
-            // 2) Per-compression message block. 16 random seeds (which
-            //    also populate the public pa_m column so C16 pins them),
-            //    then 48 derived via the SHA-256 message-schedule
-            //    recurrence — contained entirely within compression i's
-            //    window.
+            // 2) Per-compression message block. 16 random seeds (which also
+            //    populate the public pa_m column so C16 pins them), then 48
+            //    derived via the SHA-256 message-schedule recurrence —
+            //    contained entirely within compression i's window.
             for j in 0..16 {
                 let m_word = rng.next_u32();
                 w_vals[start + j] = m_word;
@@ -1370,25 +1356,23 @@ where
                 mu_w_vals[t - 16] = carry;
             }
 
-            // 3) Per-compression round constants. Cycle the canonical
-            //    SHA-256 K table per compression at rows
-            //    `[start + 3, start + 67)` so that C8/C9 at active
-            //    anchors `k ∈ [start, start + 64)` (which read
-            //    `down.pa_K^↓3 = pa_K[k+3]`) see `K_CANONICAL[k - start]`.
-            //    Rows `start..start+3` and `start+67` are not read by
-            //    any active anchor of compression i, so they're left
-            //    as zero. (The compensator pa_c_c8/c9 absorbs whatever
-            //    those rows contain.)
+            // 3) Per-compression round constants. Cycle the canonical SHA-256 K
+            //    table per compression at rows `[start + 3, start + 67)` so
+            //    that C8/C9 at active anchors `k ∈ [start, start + 64)` (which
+            //    read `down.pa_K^↓3 = pa_K[k+3]`) see `K_CANONICAL[k - start]`.
+            //    Rows `start..start+3` and `start+67` are not read by any
+            //    active anchor of compression i, so they're left as zero. (The
+            //    compensator pa_c_c8/c9 absorbs whatever those rows contain.)
             for j in 0..cols::ROUNDS_PER_COMP {
                 k_vals[start + 3 + j] = K_CANONICAL[j];
             }
 
             // 4) Round-update: 64 rounds, anchor k = start+0..=start+63
-            //    produces a[k+4]/e[k+4] from the 4-row window a[k..=k+3]
-            //    / e[k..=k+3]. All back-references stay within
-            //    compression i (the first round's reads land on the init
-            //    prefix at [start, start+4); the last round's reads land
-            //    on rows [start+60, start+64)).
+            //    produces a[k+4]/e[k+4] from the 4-row window a[k..=k+3] /
+            //    e[k..=k+3]. All back-references stay within compression i (the
+            //    first round's reads land on the init prefix at [start,
+            //    start+4); the last round's reads land on rows [start+60,
+            //    start+64)).
             //
             //    Bounds: T1 = h + Σ_1(e) + Ch + K + W (5 terms of <2^32).
             //            T2 = Σ_0(a) + Maj (2 terms).
@@ -1433,12 +1417,12 @@ where
             }
 
             // 5) Feed-forward: H_{i+1} = internal_final_i + H_i mod 2^32
-            //    componentwise. internal_final_i lives at rows
-            //    [start+64, start+68); we place a second copy of H_i in
-            //    pa_a/pa_e at the same rows (so the feed-forward
-            //    constraint can read the prior init via `up.pa_a`), and
-            //    record the per-component carry in w_mu_junction_{a,e}.
-            //    Each carry is in {0, 1} since both summands are < 2^32.
+            //    componentwise. internal_final_i lives at rows [start+64,
+            //    start+68); we place a second copy of H_i in pa_a/pa_e at the
+            //    same rows (so the feed-forward constraint can read the prior
+            //    init via `up.pa_a`), and record the per-component carry in
+            //    w_mu_junction_{a,e}. Each carry is in {0, 1} since both
+            //    summands are < 2^32.
             let mut h_a_next: [u32; 4] = [0; 4];
             let mut h_e_next: [u32; 4] = [0; 4];
             for j in 0..4 {
@@ -1452,8 +1436,14 @@ where
                 h_e_next[j] = sum_e as u32;
                 let carry_a = (sum_a >> 32) as u32;
                 let carry_e = (sum_e >> 32) as u32;
-                debug_assert!(carry_a <= 1, "feed-forward a-carry out of {{0,1}}: {carry_a}");
-                debug_assert!(carry_e <= 1, "feed-forward e-carry out of {{0,1}}: {carry_e}");
+                debug_assert!(
+                    carry_a <= 1,
+                    "feed-forward a-carry out of {{0,1}}: {carry_a}"
+                );
+                debug_assert!(
+                    carry_e <= 1,
+                    "feed-forward e-carry out of {{0,1}}: {carry_e}"
+                );
 
                 pa_a_vals[start + 64 + j] = prior_a;
                 pa_e_vals[start + 64 + j] = prior_e;
@@ -1464,9 +1454,9 @@ where
             h_e = h_e_next;
         }
 
-        // 6) H_N output prefix at rows [big_n·rpc, big_n·rpc + 4): pin
-        //    to H_N (the final compression's output) so the verifier can
-        //    read the digest from the public columns.
+        // 6) H_N output prefix at rows [big_n·rpc, big_n·rpc + 4): pin to H_N
+        //    (the final compression's output) so the verifier can read the
+        //    digest from the public columns.
         let h_out_start = big_n * rpc;
         for j in 0..4 {
             a_vals[h_out_start + j] = h_a[j];
@@ -1489,13 +1479,26 @@ where
             .map(|t| if t >= 1 { e_vals[t] & e_vals[t - 1] } else { 0 })
             .collect();
         let u_neg_e_g_vals: Vec<u32> = (0..n)
-            .map(|t| if t >= 2 { (!e_vals[t]) & e_vals[t - 2] } else { 0 })
+            .map(|t| {
+                if t >= 2 {
+                    (!e_vals[t]) & e_vals[t - 2]
+                } else {
+                    0
+                }
+            })
             .collect();
         let maj_vals: Vec<u32> = (0..n)
-            .map(|t| if t >= 2 { maj(a_vals[t], a_vals[t - 1], a_vals[t - 2]) } else { 0 })
+            .map(|t| {
+                if t >= 2 {
+                    maj(a_vals[t], a_vals[t - 1], a_vals[t - 2])
+                } else {
+                    0
+                }
+            })
             .collect();
 
-        // ===== Tail compensators for the Ch (63) / Maj (64) virtual residuals =====
+        // ===== Tail compensators for the Ch (63) / Maj (64) virtual residuals
+        // =====
         //
         // Zero on every row except `k ∈ {n−2, n−1}` where the length-2
         // forward shifts in r_ch2 / r_maj read into off-trace zero-
@@ -1579,9 +1582,9 @@ where
             v.iter().copied().map(BinaryPoly::<32>::from).collect()
         };
 
-        let to_bin_mle = |col: Vec<BinaryPoly<32>>| -> DenseMultilinearExtension<
-            BinaryPoly<32>,
-        > { col.into_iter().collect() };
+        let to_bin_mle = |col: Vec<BinaryPoly<32>>| -> DenseMultilinearExtension<BinaryPoly<32>> {
+            col.into_iter().collect()
+        };
 
         // Layout: 8 public bin_poly cols (PA_A, PA_E, PA_OV_SIG0,
         // PA_OV_SIG1, PA_OV_LSIG0, PA_OV_LSIG1, PA_R_CH2_COMP,
@@ -1686,9 +1689,8 @@ where
         // prover, so `pa_c_cᵢ[k] = 0` automatically. On inactive rows the
         // compensator absorbs whatever `innerᵢ(2)` happens to be.
         let two_to_32: R = R::from(0x10000u32) * &R::from(0x10000u32);
-        let load = |arr: &[u32], idx: usize| -> R {
-            if idx < n { R::from(arr[idx]) } else { R::ZERO }
-        };
+        let load =
+            |arr: &[u32], idx: usize| -> R { if idx < n { R::from(arr[idx]) } else { R::ZERO } };
 
         // C7: inner(2) = w_W[k+16] − w_W[k] − lsig0[k+1] − w_W[k+9]
         //               − lsig1[k+14] + 2^32 · mu_W[k+16]
@@ -1728,14 +1730,7 @@ where
                 // formerly stored at k+3; now at row k).
                 let mu_a_k = load(&mu_a_vals, k);
                 let two32_mu = two_to_32.clone() * &mu_a_k;
-                w_e_k
-                    + &sig1_k3
-                    + &u_ef_k3
-                    + &u_neg_e_g_k3
-                    + &k_k3
-                    + &w_k3
-                    + &sig0_k3
-                    + &maj_k3
+                w_e_k + &sig1_k3 + &u_ef_k3 + &u_neg_e_g_k3 + &k_k3 + &w_k3 + &sig0_k3 + &maj_k3
                     - &two32_mu
                     - &w_a_k4
             })
@@ -1757,13 +1752,7 @@ where
                 // mu_e stored at C9-anchor row k (analogous to mu_a).
                 let mu_e_k = load(&mu_e_vals, k);
                 let two32_mu = two_to_32.clone() * &mu_e_k;
-                w_a_k
-                    + &w_e_k
-                    + &sig1_k3
-                    + &u_ef_k3
-                    + &u_neg_e_g_k3
-                    + &k_k3
-                    + &w_k3
+                w_a_k + &w_e_k + &sig1_k3 + &u_ef_k3 + &u_neg_e_g_k3 + &k_k3 + &w_k3
                     - &two32_mu
                     - &w_e_k4
             })
@@ -1798,9 +1787,8 @@ where
             })
             .collect();
 
-        let to_int_mle = |col: Vec<R>| -> DenseMultilinearExtension<R> {
-            col.into_iter().collect()
-        };
+        let to_int_mle =
+            |col: Vec<R>| -> DenseMultilinearExtension<R> { col.into_iter().collect() };
         // Layout: public int prefix (selectors + K + active-range
         // selectors) followed by witness int suffix (the five linear-
         // constraint compensators). Order matches cols::S_INIT_PREFIX..
@@ -1863,8 +1851,8 @@ mod tests {
     fn k_canonical_matches_sha256_empty_string_digest() {
         // SHA-256 H_0 (FIPS 180-4 §5.3.3).
         let h_in: [u32; 8] = [
-            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+            0x5be0cd19,
         ];
         // Empty-string padded block: single 0x80 byte then 63 zero bytes.
         let mut m = [0u32; 16];
@@ -1890,9 +1878,13 @@ mod tests {
                 .wrapping_add(K_CANONICAL[t])
                 .wrapping_add(w[t]);
             let t2 = big_sigma0(a).wrapping_add(maj(a, b, c));
-            h = g; g = f; f = e;
+            h = g;
+            g = f;
+            f = e;
             e = d.wrapping_add(t1);
-            d = c; c = b; b = a;
+            d = c;
+            c = b;
+            b = a;
             a = t1.wrapping_add(t2);
         }
 
@@ -1909,9 +1901,12 @@ mod tests {
         ];
 
         let expected: [u32; 8] = [
-            0xe3b0c442, 0x98fc1c14, 0x9afbf4c8, 0x996fb924,
-            0x27ae41e4, 0x649b934c, 0xa495991b, 0x7852b855,
+            0xe3b0c442, 0x98fc1c14, 0x9afbf4c8, 0x996fb924, 0x27ae41e4, 0x649b934c, 0xa495991b,
+            0x7852b855,
         ];
-        assert_eq!(h_out, expected, "SHA-256(\"\") digest mismatch — K table or round logic drift");
+        assert_eq!(
+            h_out, expected,
+            "SHA-256(\"\") digest mismatch — K table or round logic drift"
+        );
     }
 }

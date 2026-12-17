@@ -92,8 +92,8 @@ impl PcsProverTranscript {
 
     common_methods!();
 
-    // Note: Currently this only works for fields whose modulus and inner element
-    // have the same byte length
+    // Note: Currently this only works for fields whose modulus and inner
+    // element have the same byte length
     //
     // TODO if we change this to an iterator we may be able to save some memory
     pub fn write_field_elements<F>(&mut self, elems: &[F]) -> Result<(), ZipError>
@@ -237,8 +237,8 @@ pub struct PcsVerifierTranscript {
 impl PcsVerifierTranscript {
     common_methods!();
 
-    // Note: Currently this only works for fields whose modulus and inner element
-    // have the same byte length
+    // Note: Currently this only works for fields whose modulus and inner
+    // element have the same byte length
     pub fn read_field_elements<F>(&mut self, n: usize) -> Result<Vec<F>, ZipError>
     where
         F: PrimeField,

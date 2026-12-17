@@ -136,10 +136,7 @@ pub fn generate_word_subtable<F: PrimeField + FromPrimitiveWithConfig>(
 ///
 /// For `BitPoly(2k)` projected at `a`, the shift is `a^k`.
 #[allow(clippy::arithmetic_side_effects)]
-pub fn bitpoly_shift<F: PrimeField>(
-    half_width: usize,
-    projecting_element: &F,
-) -> F {
+pub fn bitpoly_shift<F: PrimeField>(half_width: usize, projecting_element: &F) -> F {
     let mut result = F::one_with_cfg(projecting_element.cfg());
     for _ in 0..half_width {
         result *= projecting_element;
@@ -267,10 +264,7 @@ pub fn build_table_index<F: PrimeField>(table: &[F]) -> TableIndex {
         .enumerate()
         .map(|(i, t)| {
             let bytes = unsafe {
-                std::slice::from_raw_parts(
-                    t.inner() as *const F::Inner as *const u8,
-                    elem_size,
-                )
+                std::slice::from_raw_parts(t.inner() as *const F::Inner as *const u8, elem_size)
             };
             (bytes.to_vec(), i)
         })
@@ -301,16 +295,11 @@ where
     {
         use std::sync::atomic::{AtomicU64, Ordering};
 
-        let counts: Vec<AtomicU64> = (0..table_len)
-            .map(|_| AtomicU64::new(0))
-            .collect();
+        let counts: Vec<AtomicU64> = (0..table_len).map(|_| AtomicU64::new(0)).collect();
 
         let all_valid = witness.par_iter().all(|w| {
             let bytes = unsafe {
-                std::slice::from_raw_parts(
-                    w.inner() as *const F::Inner as *const u8,
-                    elem_size,
-                )
+                std::slice::from_raw_parts(w.inner() as *const F::Inner as *const u8, elem_size)
             };
             if let Some(&idx) = table_index.get(bytes) {
                 counts[idx].fetch_add(1, Ordering::Relaxed);
@@ -337,10 +326,7 @@ where
 
         for w in witness {
             let bytes = unsafe {
-                std::slice::from_raw_parts(
-                    w.inner() as *const F::Inner as *const u8,
-                    elem_size,
-                )
+                std::slice::from_raw_parts(w.inner() as *const F::Inner as *const u8, elem_size)
             };
             let idx = table_index.get(bytes)?;
             counts[*idx] += 1;
@@ -474,7 +460,8 @@ where
     let mask = (1usize << chunk_width) - 1;
 
     // Build the full BitPoly table and index to map field elements → indices.
-    let full_table = generate_bitpoly_table(total_width, projecting_element, projecting_element.cfg());
+    let full_table =
+        generate_bitpoly_table(total_width, projecting_element, projecting_element.cfg());
     let full_index = build_table_index(&full_table);
 
     let elem_size = std::mem::size_of::<F::Inner>();
@@ -482,10 +469,7 @@ where
 
     for w in witness {
         let bytes = unsafe {
-            std::slice::from_raw_parts(
-                w.inner() as *const F::Inner as *const u8,
-                elem_size,
-            )
+            std::slice::from_raw_parts(w.inner() as *const F::Inner as *const u8, elem_size)
         };
         let &n = full_index.get(bytes)?;
 
@@ -581,10 +565,7 @@ where
 
     for w in witness {
         let bytes = unsafe {
-            std::slice::from_raw_parts(
-                w.inner() as *const F::Inner as *const u8,
-                elem_size,
-            )
+            std::slice::from_raw_parts(w.inner() as *const F::Inner as *const u8, elem_size)
         };
         let &n = full_index.get(bytes)?;
 
@@ -692,10 +673,7 @@ mod tests {
     fn multiplicity_computation() {
         let table: Vec<F> = (0..4u32).map(F::from).collect();
         // witness = [0, 1, 1, 3, 0]
-        let witness: Vec<F> = vec![0u32, 1, 1, 3, 0]
-            .into_iter()
-            .map(F::from)
-            .collect();
+        let witness: Vec<F> = vec![0u32, 1, 1, 3, 0].into_iter().map(F::from).collect();
         let m = compute_multiplicities(&witness, &table, &()).unwrap();
         // m[0]=2, m[1]=2, m[2]=0, m[3]=1
         assert_eq!(m[0], F::from(2u32));

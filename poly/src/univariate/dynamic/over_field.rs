@@ -457,8 +457,8 @@ pub struct DynamicPolyVecF<F: PrimeField>(pub Vec<DynamicPolynomialF<F>>);
 
 impl<F: PrimeField> DynamicPolyVecF<F> {
     pub fn reinterpret(value: &Vec<DynamicPolynomialF<F>>) -> &Self {
-        // Safety: `DynamicPolyVecF<F>` is a transparent wrapper, so the memory layout
-        // is the same.
+        // Safety: `DynamicPolyVecF<F>` is a transparent wrapper, so the memory
+        // layout is the same.
         unsafe { &*(value as *const Vec<DynamicPolynomialF<F>> as *const Self) }
     }
 }

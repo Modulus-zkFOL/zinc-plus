@@ -35,8 +35,8 @@ use crate::sumcheck::{
 };
 
 use super::structs::{
-    BatchedGkrFractionProof, BatchedGkrLayerProof,
-    GkrFractionProof, GkrLayerProof, GkrLogupError as LookupError,
+    BatchedGkrFractionProof, BatchedGkrLayerProof, GkrFractionProof, GkrLayerProof,
+    GkrLogupError as LookupError,
 };
 
 // ---------------------------------------------------------------------------
@@ -86,7 +86,9 @@ where
 
     for level in (0..d).rev() {
         // Going from GKR layer (level+1) to layer (level).
-        let child = layers.last().expect("tree is non-empty during construction");
+        let child = layers
+            .last()
+            .expect("tree is non-empty during construction");
         let half = 1usize << level;
 
         let (parent_p, parent_q): (Vec<F>, Vec<F>) = if half >= 64 {
@@ -189,7 +191,9 @@ where
 
     // Remaining levels: standard formula.
     for level in (0..d.saturating_sub(1)).rev() {
-        let child = layers.last().expect("tree is non-empty during construction");
+        let child = layers
+            .last()
+            .expect("tree is non-empty during construction");
         let half = 1usize << level;
 
         let (parent_p, parent_q): (Vec<F>, Vec<F>) = if half >= 64 {
@@ -243,10 +247,7 @@ pub(super) fn evaluate_mle_at<F: InnerTransparentField>(
         let one_minus_r = F::one_with_cfg(field_cfg) - r_i;
         let mut next = Vec::with_capacity(half);
         for j in 0..half {
-            next.push(
-                one_minus_r.clone() * &current[2 * j]
-                    + &(r_i.clone() * &current[2 * j + 1]),
-            );
+            next.push(one_minus_r.clone() * &current[2 * j] + &(r_i.clone() * &current[2 * j + 1]));
         }
         current = next;
     }
@@ -258,7 +259,6 @@ pub(super) fn evaluate_mle_at<F: InnerTransparentField>(
 // ---------------------------------------------------------------------------
 
 /// Run the GKR prover for a single fractional sumcheck.
-///
 // ---------------------------------------------------------------------------
 // Layer sumcheck prover (eq-factored)
 // ---------------------------------------------------------------------------
@@ -277,8 +277,8 @@ pub(super) fn evaluate_mle_at<F: InnerTransparentField>(
 ///
 /// The eq factor is not carried as a folded multilinear. With
 /// `x = (s_{<i}, X, x')` it splits as
-/// `E_{i-1} · eq(X, r_i) · eq(x', r_{>i})` with `E_{i-1} = Π_{j<i} eq(s_j, r_j)`,
-/// so round `i` needs only the degree-2 inner sum
+/// `E_{i-1} · eq(X, r_i) · eq(x', r_{>i})` with `E_{i-1} = Π_{j<i} eq(s_j,
+/// r_j)`, so round `i` needs only the degree-2 inner sum
 /// `H_i(X) = Σ_{x'} eq(x', r_{>i}) · h(s_{<i}, X, x')` at `X ∈ {0, 1, 2}`
 /// (its value at `3` follows by extrapolation), and the round polynomial
 /// is `E_{i-1} · eq(X, r_i) · H_i(X)`. Per hypercube pair and tree that is
@@ -338,7 +338,8 @@ where
 
     for i in 0..k {
         let r_i = &r[i];
-        // eq(x', r_{>i}) over the remaining variables (`[1]` in the last round).
+        // eq(x', r_{>i}) over the remaining variables (`[1]` in the last
+        // round).
         let eq_tail: Vec<F> = if i + 1 < k {
             build_eq_x_r_vec(&r[i + 1..], field_cfg).expect("eq table build")
         } else {
@@ -415,14 +416,7 @@ where
 /// `h_b(X) = pla_b(X) · qr_b(X) + pr_b(X) · ql_b(X)` on the pair
 /// `(2b, 2b + 1)` (each array linearly interpolated in `X`).
 #[allow(clippy::arithmetic_side_effects)]
-fn layer_round_sums<F>(
-    pla: &[F],
-    ql: &[F],
-    pr: &[F],
-    qr: &[F],
-    eq_tail: &[F],
-    zero: &F,
-) -> [F; 3]
+fn layer_round_sums<F>(pla: &[F], ql: &[F], pr: &[F], qr: &[F], eq_tail: &[F], zero: &F) -> [F; 3]
 where
     F: InnerTransparentField + Send + Sync,
 {
@@ -507,11 +501,14 @@ where
     transcript.absorb_random_field(&root_q, &mut buf);
 
     if d == 0 {
-        return (GkrFractionProof {
-            root_p,
-            root_q,
-            layer_proofs: vec![],
-        }, vec![]);
+        return (
+            GkrFractionProof {
+                root_p,
+                root_q,
+                layer_proofs: vec![],
+            },
+            vec![],
+        );
     }
 
     let mut layer_proofs = Vec::with_capacity(d);
@@ -584,10 +581,8 @@ where
                 std::slice::from_ref(&one),
                 field_cfg,
             );
-            let [pla_at_s, ql_at_s, pr_at_s, qr_at_s] = finals
-                .into_iter()
-                .next()
-                .expect("one tree");
+            let [pla_at_s, ql_at_s, pr_at_s, qr_at_s] =
+                finals.into_iter().next().expect("one tree");
             // pla(s) = pl(s) + α·ql(s); recover pl(s).
             let pl_at_s = pla_at_s - &(ql_at_s.clone() * &alpha);
 
@@ -614,11 +609,14 @@ where
         }
     }
 
-    (GkrFractionProof {
-        root_p,
-        root_q,
-        layer_proofs,
-    }, r_k)
+    (
+        GkrFractionProof {
+            root_p,
+            root_q,
+            layer_proofs,
+        },
+        r_k,
+    )
 }
 
 /// Result of verifying a GKR fractional sumcheck.
@@ -717,13 +715,8 @@ where
                 });
             }
 
-            let subclaim = MLSumcheck::verify_as_subprotocol(
-                transcript,
-                k,
-                3,
-                sumcheck_proof,
-                field_cfg,
-            )?;
+            let subclaim =
+                MLSumcheck::verify_as_subprotocol(transcript, k, 3, sumcheck_proof, field_cfg)?;
 
             let s = &subclaim.point;
             let pl = &layer_proof.p_left;
@@ -845,16 +838,12 @@ where
             .iter()
             .map(|layers| {
                 let cl = &layers[child_layer_idx];
-                (
-                    &cl.p[..half],
-                    &cl.p[half..],
-                    &cl.q[..half],
-                    &cl.q[half..],
-                )
+                (&cl.p[..half], &cl.p[half..], &cl.q[..half], &cl.q[half..])
             })
             .collect();
 
-        // Get batching challenges: α_layer (cross-product) and δ (tree batching).
+        // Get batching challenges: α_layer (cross-product) and δ (tree
+        // batching).
         let alpha: F = transcript.get_field_challenge(field_cfg);
         let delta: F = transcript.get_field_challenge(field_cfg);
 
@@ -868,7 +857,8 @@ where
         }
 
         if k == 0 {
-            // Round 0: zero sumcheck variables — direct algebraic check per tree.
+            // Round 0: zero sumcheck variables — direct algebraic check per
+            // tree.
             let mut p_lefts = Vec::with_capacity(num_trees);
             let mut p_rights = Vec::with_capacity(num_trees);
             let mut q_lefts = Vec::with_capacity(num_trees);
@@ -913,14 +903,12 @@ where
             // Per-tree post-absorb fold — independent across ell.
             v_ps = cfg_into_iter!(0..num_trees)
                 .map(|ell| {
-                    one_minus_lambda.clone() * &p_lefts[ell]
-                        + &(lambda.clone() * &p_rights[ell])
+                    one_minus_lambda.clone() * &p_lefts[ell] + &(lambda.clone() * &p_rights[ell])
                 })
                 .collect();
             v_qs = cfg_into_iter!(0..num_trees)
                 .map(|ell| {
-                    one_minus_lambda.clone() * &q_lefts[ell]
-                        + &(lambda.clone() * &q_rights[ell])
+                    one_minus_lambda.clone() * &q_lefts[ell] + &(lambda.clone() * &q_rights[ell])
                 })
                 .collect();
             r_k = vec![lambda];
@@ -975,14 +963,12 @@ where
             let one_minus_lambda = one.clone() - &lambda;
             v_ps = cfg_into_iter!(0..num_trees)
                 .map(|ell| {
-                    one_minus_lambda.clone() * &p_lefts[ell]
-                        + &(lambda.clone() * &p_rights[ell])
+                    one_minus_lambda.clone() * &p_lefts[ell] + &(lambda.clone() * &p_rights[ell])
                 })
                 .collect();
             v_qs = cfg_into_iter!(0..num_trees)
                 .map(|ell| {
-                    one_minus_lambda.clone() * &q_lefts[ell]
-                        + &(lambda.clone() * &q_rights[ell])
+                    one_minus_lambda.clone() * &q_lefts[ell] + &(lambda.clone() * &q_rights[ell])
                 })
                 .collect();
             r_k = s;
@@ -1118,13 +1104,8 @@ where
                 });
             }
 
-            let subclaim = MLSumcheck::verify_as_subprotocol(
-                transcript,
-                k,
-                3,
-                sumcheck_proof,
-                field_cfg,
-            )?;
+            let subclaim =
+                MLSumcheck::verify_as_subprotocol(transcript, k, 3, sumcheck_proof, field_cfg)?;
 
             let s = &subclaim.point;
 
@@ -1211,12 +1192,7 @@ mod tests {
     #[test]
     fn fraction_tree_four_leaves() {
         let p = vec![F::from(1u32); 4];
-        let q = vec![
-            F::from(2u32),
-            F::from(3u32),
-            F::from(5u32),
-            F::from(7u32),
-        ];
+        let q = vec![F::from(2u32), F::from(3u32), F::from(5u32), F::from(7u32)];
         let tree = build_fraction_tree(p, q);
         assert_eq!(tree.len(), 3);
         let root = tree.last().unwrap();
@@ -1234,8 +1210,7 @@ mod tests {
         let (proof, eval_point) = gkr_fraction_prove(&mut pt, &tree, &());
 
         let mut vt = Blake3Transcript::new();
-        let result = gkr_fraction_verify(&mut vt, &proof, 1, &())
-            .expect("verifier should accept");
+        let result = gkr_fraction_verify(&mut vt, &proof, 1, &()).expect("verifier should accept");
 
         assert_eq!(result.point.len(), 1);
         assert_eq!(eval_point.len(), 1);
@@ -1251,8 +1226,7 @@ mod tests {
         let (proof, eval_point) = gkr_fraction_prove(&mut pt, &tree, &());
 
         let mut vt = Blake3Transcript::new();
-        let result = gkr_fraction_verify(&mut vt, &proof, 3, &())
-            .expect("verifier should accept");
+        let result = gkr_fraction_verify(&mut vt, &proof, 3, &()).expect("verifier should accept");
 
         assert_eq!(result.point.len(), 3);
         assert_eq!(eval_point.len(), 3);

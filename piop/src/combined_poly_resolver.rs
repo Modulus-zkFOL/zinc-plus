@@ -12,6 +12,7 @@ use crate::{
         structs::{Proof as CprProof, ProverState as CprProverState},
     },
     ideal_check,
+    projections::ScalarMap,
     scalar_proj_cache::ScalarProjCache,
     sumcheck::{
         SumCheckError, multi_degree::MultiDegreeSumcheckGroup,
@@ -23,7 +24,6 @@ use itertools::Itertools;
 use num_traits::Zero;
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
-use crate::projections::ScalarMap;
 use std::{cell::RefCell, marker::PhantomData, slice};
 use thiserror::Error;
 use zinc_poly::{
@@ -56,8 +56,8 @@ use zinc_utils::{
 ///
 /// # Panics
 ///
-/// - If a `BitOpSpec.source_col()` references a non-binary-poly
-///   column (i.e. `>= num_total_bin`).
+/// - If a `BitOpSpec.source_col()` references a non-binary-poly column (i.e.
+///   `>= num_total_bin`).
 /// - If `D != 32` (bit ops are defined on 32-coefficient cells).
 #[allow(clippy::arithmetic_side_effects)]
 pub fn build_bit_op_mles<F, const D: usize>(
@@ -205,8 +205,7 @@ fn fold_tie_terms<F: PrimeField>(
                 term += 1;
             }
             TieFold::Broadcast { column, into } => {
-                acc += eq_c.clone() * &(columns[*column].clone() - &columns[*into])
-                    * &alphas[term];
+                acc += eq_c.clone() * &(columns[*column].clone() - &columns[*into]) * &alphas[term];
                 acc += (eq_c.clone() - eq_r) * &columns[*into] * &alphas[add!(term, 1)];
                 term += 2;
             }
@@ -276,8 +275,8 @@ impl<F: InnerTransparentField + FromPrimitiveWithConfig + Send + Sync> CombinedP
         // Shifted trace: for each ShiftSpec, take the source column,
         // drop the first `shift_amount` rows, and zero-pad to the full
         // domain size so the MLE keeps the correct `num_vars`.
-        // TODO consider working with pointers since down cols are virtual cols until
-        // folded in sumcheck - virtual MLE trait needed in sumcheck.
+        // TODO consider working with pointers since down cols are virtual cols
+        // until folded in sumcheck - virtual MLE trait needed in sumcheck.
         let uair_sig = U::signature();
         let zero_inner = zero.clone().into_inner();
         let n = 1usize << num_vars;
@@ -382,8 +381,7 @@ impl<F: InnerTransparentField + FromPrimitiveWithConfig + Send + Sync> CombinedP
             // `scalar_proj_cache` for details. Lazily initialized — UAIRs
             // that never invoke `from_ref`/`mbs` pay only the Option's
             // discriminant write per call.
-            let cache: RefCell<Option<ScalarProjCache<U::Scalar, F>>> =
-                RefCell::new(None);
+            let cache: RefCell<Option<ScalarProjCache<U::Scalar, F>>> = RefCell::new(None);
             let project = |scalar: &U::Scalar| -> F {
                 if let Some(v) = cache.borrow().as_ref().and_then(|c| c.get(scalar)) {
                     return v;
@@ -477,8 +475,7 @@ impl<F: InnerTransparentField + FromPrimitiveWithConfig + Send + Sync> CombinedP
         // The tied cells' indicators trail the trace columns and stay
         // where they are: the verifier evaluates them itself, so they
         // are the one group of MLEs whose evals are not sent.
-        let sent =
-            ancillary.num_cols + ancillary.num_down_cols + ancillary.num_bit_op_cols;
+        let sent = ancillary.num_cols + ancillary.num_down_cols + ancillary.num_bit_op_cols;
         let mut mles = sumcheck_prover_state.mles;
         let evals: Vec<F> = mles
             .drain(2..2 + sent)
@@ -692,11 +689,7 @@ impl<F: InnerTransparentField + FromPrimitiveWithConfig + Send + Sync> CombinedP
                 &proof.up_evals,
                 uair_sig.total_cols().as_column_layout(),
             ),
-            TraceRow::from_slice_with_layout_and_bit_op(
-                &down_combined,
-                down_layout,
-                bit_op_count,
-            ),
+            TraceRow::from_slice_with_layout_and_bit_op(&down_combined, down_layout, bit_op_count),
             project,
             |x, y| Some(project(y) * x),
             ImpossibleIdeal::from_ref,
@@ -712,17 +705,16 @@ impl<F: InnerTransparentField + FromPrimitiveWithConfig + Send + Sync> CombinedP
             .map(|tie| eq_eval_at_index(&shared_point, tie.row, &one))
             .collect();
 
-        let expected_claim_value = eq_r_value.clone()
-            * (one - selector_value)
-            * folder.folded_constraints
-            + fold_tie_terms(
-                &folds,
-                &tie_eqs,
-                &proof.up_evals,
-                &eq_r_value,
-                &ancillary.folding_challenge_powers[ancillary.num_constraints..],
-                &zero,
-            );
+        let expected_claim_value =
+            eq_r_value.clone() * (one - selector_value) * folder.folded_constraints
+                + fold_tie_terms(
+                    &folds,
+                    &tie_eqs,
+                    &proof.up_evals,
+                    &eq_r_value,
+                    &ancillary.folding_challenge_powers[ancillary.num_constraints..],
+                    &zero,
+                );
 
         if expected_claim_value != expected_evaluation {
             return Err(CombinedPolyResolverError::ClaimValueDoesNotMatch {
@@ -823,8 +815,8 @@ mod tests {
     };
 
     // TODO(Ilia): These tests are absolute joke.
-    //             Once we have time we need to create a comprehensive test suite
-    //             akin to the one we have for the PCS or the sumcheck.
+    //             Once we have time we need to create a comprehensive test
+    // suite             akin to the one we have for the PCS or the sumcheck.
 
     fn test_successful_verification_generic<
         U,
@@ -876,22 +868,23 @@ mod tests {
             project_scalars_to_field(projected_scalars, &projecting_element).unwrap();
 
         // Prover: prepare → MultiDegreeSumcheck → finalize
-        let (cpr_group, cpr_ancillary) = CombinedPolyResolver::prepare_sumcheck_group::<U, DEGREE_PLUS_ONE>(
-            &mut prover_transcript,
-            evaluate_trace_to_column_mles(
-                &ProjectedTrace::RowMajor(projected_trace),
+        let (cpr_group, cpr_ancillary) =
+            CombinedPolyResolver::prepare_sumcheck_group::<U, DEGREE_PLUS_ONE>(
+                &mut prover_transcript,
+                evaluate_trace_to_column_mles(
+                    &ProjectedTrace::RowMajor(projected_trace),
+                    &projecting_element,
+                ),
+                &ic_prover_state.evaluation_point,
+                &projected_scalars,
+                num_constraints,
+                num_vars,
+                max_degree,
+                &test_config(),
+                &trace.binary_poly,
                 &projecting_element,
-            ),
-            &ic_prover_state.evaluation_point,
-            &projected_scalars,
-            num_constraints,
-            num_vars,
-            max_degree,
-            &test_config(),
-            &trace.binary_poly,
-            &projecting_element,
-        )
-        .expect("CPR prepare failed");
+            )
+            .expect("CPR prepare failed");
 
         let (md_proof, states) = MultiDegreeSumcheck::prove_as_subprotocol(
             &mut prover_transcript,

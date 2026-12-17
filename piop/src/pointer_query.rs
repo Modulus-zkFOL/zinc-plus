@@ -161,7 +161,10 @@ where
         .mles
         .iter()
         .step_by(2)
-        .map(|mle| mle.clone().evaluate_with_config(std::slice::from_ref(&last), field_cfg))
+        .map(|mle| {
+            mle.clone()
+                .evaluate_with_config(std::slice::from_ref(&last), field_cfg)
+        })
         .collect::<Result<_, _>>()
         .map_err(|_| PointerQueryError::EqBuild)?;
     transcript.absorb_random_field_slice(&u_evals_at_r_a, &mut buf);
@@ -193,8 +196,8 @@ where
                 for (nu, r_nu) in r_a_for_b.iter().enumerate() {
                     let b = evals[1 + j * r_a_for_b.len() + nu].clone();
                     // f = b*r + (1-b)*(1-r)
-                    let f = b.clone() * r_nu.clone()
-                        + (one.clone() - b) * (one.clone() - r_nu.clone());
+                    let f =
+                        b.clone() * r_nu.clone() + (one.clone() - b) * (one.clone() - r_nu.clone());
                     prod = prod * f;
                 }
                 acc = acc + alpha_j.clone() * prod;
@@ -283,7 +286,8 @@ where
     }
     transcript.absorb_random_field_slice(&proof.u_evals_at_r_a, &mut buf);
 
-    // Sumcheck B: anchored to the bridge evaluations, batched by a challenge drawn after them.
+    // Sumcheck B: anchored to the bridge evaluations, batched by a challenge
+    // drawn after them.
     let beta: F = transcript.get_field_challenge(field_cfg);
     let betas = alpha_powers(beta, specs.len(), field_cfg);
     let anchor_b = batched(&betas, &proof.u_evals_at_r_a, &zero);

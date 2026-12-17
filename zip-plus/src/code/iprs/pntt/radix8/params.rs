@@ -21,8 +21,8 @@ pub trait Config: Debug + Copy + PartialEq + Send + Sync {
 
     /// A helper to get an integer representation that
     /// lies in the range `[-(p - 1)/2, (p - 1)/2]` from a field element.
-    // TODO(alex): If we need it somewhere else, it would make sense to make this a
-    // property of the field.
+    // TODO(alex): If we need it somewhere else, it would make sense to make
+    // this a property of the field.
     fn field_to_int_normalized(x: Self::Field) -> PnttInt;
 }
 
@@ -225,7 +225,6 @@ impl Config for PnttConfigF65537 {
     }
 }
 
-
 mod f7340033 {
     #![allow(non_local_definitions)]
     use ark_ff::{Fp64, MontBackend, MontConfig};
@@ -248,8 +247,9 @@ pub struct PnttConfig7340033;
 impl Config for PnttConfig7340033 {
     type Field = f7340033::Field;
     const FIELD_MODULUS: u32 = f7340033::MODULUS;
-    const BASE_TWIDDLES: [PnttInt; 8] =
-        [1, 2001861, 2306278, -3413510, -1, -2001861, -2306278, 3413510];
+    const BASE_TWIDDLES: [PnttInt; 8] = [
+        1, 2001861, 2306278, -3413510, -1, -2001861, -2306278, 3413510,
+    ];
 
     fn field_to_int_normalized(x: Self::Field) -> PnttInt {
         let big_int = f7340033::Backend::into_bigint(x);

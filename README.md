@@ -1,5 +1,13 @@
 # Zinc+
 
+This is the Modulus-zkFOL fork of Zinc+. It is the proving backend of zkFOL
+(github.com/Modulus-zkFOL/zkFOL), whose predicate verifier the Modulus node
+(github.com/Modulus-zkFOL/modulus-node) uses. It derives from
+[mariari/zinc-plus](https://github.com/mariari/zinc-plus), itself a fork of
+[NethermindEth/zinc-plus](https://github.com/NethermindEth/zinc-plus), and
+carries fixes on its `base` branch that the upstream repositories may not
+have. Licensed under Apache 2.0, as upstream is; see `LICENSE`.
+
 WIP implementation of:
 - A SNARK obtained via the Zinc+ framework (https://eprint.iacr.org/2026/109175).
 - An arithmetization of a chain of 7xSHA-256 compressions followed by an ECDSA signature verification on the resulting hash.

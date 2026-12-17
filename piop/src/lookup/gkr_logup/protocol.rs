@@ -2,19 +2,18 @@
 //!
 //! Implements the chunks-in-clear polynomial-valued lift design:
 //!
-//! - **Chunks are NOT sent in the proof and NOT separately committed.**
-//!   The prover sends per-`(ell, k)` polynomial-valued chunk lifts
-//!   `c_k'^(ell) = MLE[v_k^(ell)](r_inner) ∈ F_q[X]_{<chunk_width}` —
-//!   `chunk_width` field elements per (lookup, chunk).
-//! - The witness-side GKR runs over ψ_a-projected chunk values; its
-//!   leaf identity at the descent point `r = (r_inner, r_outer)`
-//!   reduces to `expected_qs[ell] = β - Σ_k eq_outer(k, r_outer) ·
-//!   ψ_a(c_k'^(ell))`.
-//! - The verifier sub-claim returned to the protocol layer is the
-//!   combined parent polynomial `c^(ell) = Σ_k X^{k·chunk_width} ·
-//!   c_k'^(ell) = MLE[v^(ell)](r_inner)`. The protocol layer binds
-//!   this to the parent column's PCS commitment by opening Zip+ at
-//!   `r_inner` (a second opening, beyond the step-7 one at `r_0`).
+//! - **Chunks are NOT sent in the proof and NOT separately committed.** The
+//!   prover sends per-`(ell, k)` polynomial-valued chunk lifts `c_k'^(ell) =
+//!   MLE[v_k^(ell)](r_inner) ∈ F_q[X]_{<chunk_width}` — `chunk_width` field
+//!   elements per (lookup, chunk).
+//! - The witness-side GKR runs over ψ_a-projected chunk values; its leaf
+//!   identity at the descent point `r = (r_inner, r_outer)` reduces to
+//!   `expected_qs[ell] = β - Σ_k eq_outer(k, r_outer) · ψ_a(c_k'^(ell))`.
+//! - The verifier sub-claim returned to the protocol layer is the combined
+//!   parent polynomial `c^(ell) = Σ_k X^{k·chunk_width} · c_k'^(ell) =
+//!   MLE[v^(ell)](r_inner)`. The protocol layer binds this to the parent
+//!   column's PCS commitment by opening Zip+ at `r_inner` (a second opening,
+//!   beyond the step-7 one at `r_0`).
 //!
 //! See `IMPLEMENTATION.md` (gleaming-pony plan) for the full design
 //! discussion.
@@ -32,20 +31,22 @@ use zinc_poly::{
 };
 use zinc_transcript::traits::{ConstTranscribable, Transcript};
 use zinc_uair::LookupTableType;
-use zinc_utils::{cfg_iter, cfg_into_iter, inner_transparent_field::InnerTransparentField};
+use zinc_utils::{cfg_into_iter, cfg_iter, inner_transparent_field::InnerTransparentField};
 
-use super::gkr::{
-    batched_gkr_fraction_prove, batched_gkr_fraction_verify, build_fraction_tree,
-    build_fraction_tree_ones_leaf, gkr_fraction_prove, gkr_fraction_verify,
-    BatchedGkrFractionProveResult,
-};
-use super::structs::{
-    GkrFractionProof, GkrLogupError, GkrLogupGroupMeta, GkrLogupGroupProof,
-    GkrLogupGroupSubclaim,
-};
-use super::tables::{
-    generate_bitpoly_table, generate_prescribed_table, generate_word_table,
-    prescribed_multiplicities,
+use super::{
+    gkr::{
+        BatchedGkrFractionProveResult, batched_gkr_fraction_prove, batched_gkr_fraction_verify,
+        build_fraction_tree, build_fraction_tree_ones_leaf, gkr_fraction_prove,
+        gkr_fraction_verify,
+    },
+    structs::{
+        GkrFractionProof, GkrLogupError, GkrLogupGroupMeta, GkrLogupGroupProof,
+        GkrLogupGroupSubclaim,
+    },
+    tables::{
+        generate_bitpoly_table, generate_prescribed_table, generate_word_table,
+        prescribed_multiplicities,
+    },
 };
 
 // ---------------------------------------------------------------------------
@@ -63,7 +64,8 @@ pub struct BinaryPolyLookupInstance<'a, F: PrimeField, const D: usize> {
     pub parent_columns: Vec<&'a DenseMultilinearExtension<BinaryPoly<D>>>,
     /// L flat-trace column indices, mirrored into the proof's group meta.
     pub parent_column_indices: Vec<usize>,
-    /// Lookup table type — must be `BitPoly { width: D, chunk_width: Some(cw) }`.
+    /// Lookup table type — must be `BitPoly { width: D, chunk_width: Some(cw)
+    /// }`.
     pub table_type: LookupTableType,
     /// Projecting element `a` used by ψ_a, threaded from step 3.
     pub projecting_element_f: &'a F,
@@ -87,7 +89,11 @@ pub fn prove_group<F, const D: usize>(
     instance: &BinaryPolyLookupInstance<'_, F, D>,
     field_cfg: &F::Config,
 ) -> Result<
-    (GkrLogupGroupProof<F>, GkrLogupGroupMeta, GkrLogupGroupSubclaim<F>),
+    (
+        GkrLogupGroupProof<F>,
+        GkrLogupGroupMeta,
+        GkrLogupGroupSubclaim<F>,
+    ),
     GkrLogupError<F>,
 >
 where
@@ -97,20 +103,30 @@ where
     F::Config: Sync,
 {
     let (width, chunk_width) = match instance.table_type {
-        LookupTableType::BitPoly { width, chunk_width: Some(cw) } => (width, cw),
-        LookupTableType::BitPoly { width, chunk_width: None } => (width, width),
+        LookupTableType::BitPoly {
+            width,
+            chunk_width: Some(cw),
+        } => (width, cw),
+        LookupTableType::BitPoly {
+            width,
+            chunk_width: None,
+        } => (width, width),
         _ => {
             return Err(GkrLogupError::WitnessNotInTable);
         }
     };
     assert_eq!(width, D, "table width must equal binary_poly degree D");
-    assert!(chunk_width > 0 && width % chunk_width == 0, "chunk_width must divide width");
+    assert!(
+        chunk_width > 0 && width % chunk_width == 0,
+        "chunk_width must divide width"
+    );
     let num_chunks = width / chunk_width;
     let num_lookups = instance.parent_columns.len();
     let n_vars = instance.n_vars;
     let witness_len = 1usize << n_vars;
 
-    // ---- Step 1: Extract integer chunk indices directly from BitPoly bits ----
+    // ---- Step 1: Extract integer chunk indices directly from BitPoly bits
+    // ----
     //
     // For each (ell, k, i), the chunk's value is the integer
     //   n_{k,i} = Σ_{p=0..chunk_width} bit_{k·cw+p}(v^(ell)[i]) · 2^p
@@ -168,7 +184,10 @@ where
     // Shared with every other table type: from here to the lifts, the
     // proof is a function of the chunk indices and the subtable alone.
     let agg_mults = histogram_multiplicities::<F>(&chunks_idx, subtable.len(), field_cfg);
-    let FractionPhase { witness_result, table_gkr } = prove_fraction_phase(
+    let FractionPhase {
+        witness_result,
+        table_gkr,
+    } = prove_fraction_phase(
         transcript,
         &WitnessLeaves::Indexed(&chunks_idx),
         &subtable,
@@ -224,8 +243,7 @@ where
     // ---- Sanity (debug) ----
     debug_assert!({
         // Multiplicity sum invariant.
-        let expected_per_lookup =
-            F::from_with_cfg((num_chunks * witness_len) as u64, field_cfg);
+        let expected_per_lookup = F::from_with_cfg((num_chunks * witness_len) as u64, field_cfg);
         agg_mults.iter().all(|agg| {
             let sum: F = agg.iter().cloned().fold(zero.clone(), |a, b| a + &b);
             sum == expected_per_lookup
@@ -371,8 +389,7 @@ where
         WitnessLeaves::Indexed(chunks_idx) => {
             // Pre-compute β − subtable[n] for each n ∈ [0, table_len). Per-leaf
             // construction below becomes a single index + clone (no field op).
-            let beta_minus_subtable: Vec<F> =
-                subtable.iter().map(|s| beta.clone() - s).collect();
+            let beta_minus_subtable: Vec<F> = subtable.iter().map(|s| beta.clone() - s).collect();
             cfg_into_iter!(0..num_lookups)
                 .map(|ell| {
                     let mut leaf_q = Vec::with_capacity(w_size);
@@ -435,7 +452,10 @@ where
     // ---- Step 8: Table GKR ----
     let (table_gkr, _table_eval_point) = gkr_fraction_prove(transcript, &table_tree, field_cfg);
 
-    FractionPhase { witness_result, table_gkr }
+    FractionPhase {
+        witness_result,
+        table_gkr,
+    }
 }
 
 /// A prescribed cell is looked up whole, so its group has one chunk and
@@ -480,7 +500,11 @@ pub fn prove_group_prescribed<F, I>(
     instance: &IntLookupInstance<'_, I>,
     field_cfg: &F::Config,
 ) -> Result<
-    (GkrLogupGroupProof<F>, GkrLogupGroupMeta, GkrLogupGroupSubclaim<F>),
+    (
+        GkrLogupGroupProof<F>,
+        GkrLogupGroupMeta,
+        GkrLogupGroupSubclaim<F>,
+    ),
     GkrLogupError<F>,
 >
 where
@@ -507,7 +531,10 @@ where
         prescribed_table_side::<F>(values, pad, witness_len, field_cfg)?;
     let mut position: HashMap<u64, u32> = HashMap::with_capacity(subtable.len());
     for (index, entry) in values.iter().chain(std::iter::once(&pad)).enumerate() {
-        position.insert(*entry, u32::try_from(index).expect("a table this long has no index"));
+        position.insert(
+            *entry,
+            u32::try_from(index).expect("a table this long has no index"),
+        );
     }
     let mut buf = vec![0u8; I::NUM_BYTES];
     let mut chunks_idx: Vec<Vec<Vec<u32>>> = Vec::with_capacity(num_lookups);
@@ -526,7 +553,10 @@ where
     // Every column is checked against the same prescribed table, so every
     // one of them carries the same multiplicities.
     let agg_mults = vec![multiplicities; num_lookups];
-    let FractionPhase { witness_result, table_gkr } = prove_fraction_phase(
+    let FractionPhase {
+        witness_result,
+        table_gkr,
+    } = prove_fraction_phase(
         transcript,
         &WitnessLeaves::Indexed(&chunks_idx),
         &subtable,
@@ -543,7 +573,10 @@ where
     // evaluation at r_inner: the same number the witness leaf check
     // reconstructs and the protocol layer binds against the commitment.
     let r_full = &witness_result.eval_point;
-    assert!(r_full.len() >= n_vars, "GKR descent must have at least n_vars row variables");
+    assert!(
+        r_full.len() >= n_vars,
+        "GKR descent must have at least n_vars row variables"
+    );
     let r_inner: Vec<F> = r_full[..n_vars].to_vec();
     let eq_table = build_eq_x_r_vec(&r_inner, field_cfg)?;
 
@@ -687,7 +720,11 @@ pub fn prove_group_selected<F>(
     instance: &SelectedLookupInstance<'_, F>,
     field_cfg: &F::Config,
 ) -> Result<
-    (GkrLogupGroupProof<F>, GkrLogupGroupMeta, GkrLogupGroupSubclaim<F>),
+    (
+        GkrLogupGroupProof<F>,
+        GkrLogupGroupMeta,
+        GkrLogupGroupSubclaim<F>,
+    ),
     GkrLogupError<F>,
 >
 where
@@ -731,9 +768,15 @@ where
         .collect();
     let agg_mults = vec![vec![F::one_with_cfg(field_cfg); values.len()]; num_lookups];
 
-    let FractionPhase { witness_result, table_gkr } = prove_fraction_phase(
+    let FractionPhase {
+        witness_result,
+        table_gkr,
+    } = prove_fraction_phase(
         transcript,
-        &WitnessLeaves::Selected { cells: &cells, selections: &positions },
+        &WitnessLeaves::Selected {
+            cells: &cells,
+            selections: &positions,
+        },
         &subtable,
         &agg_mults,
         num_lookups,
@@ -746,7 +789,10 @@ where
     // it: the column's own multilinear evaluation at r_inner, which is
     // what the protocol layer binds against the commitment.
     let r_full = &witness_result.eval_point;
-    assert!(r_full.len() >= n_vars, "GKR descent must have at least n_vars row variables");
+    assert!(
+        r_full.len() >= n_vars,
+        "GKR descent must have at least n_vars row variables"
+    );
     let r_inner: Vec<F> = r_full[..n_vars].to_vec();
     let eq_table = build_eq_x_r_vec(&r_inner, field_cfg)?;
     let column_lifts: Vec<DynamicPolynomialF<F>> = cells
@@ -809,8 +855,14 @@ where
     F::Config: Sync,
 {
     let (width, chunk_width) = match &meta.table_type {
-        LookupTableType::BitPoly { width, chunk_width: Some(cw) } => (*width, *cw),
-        LookupTableType::BitPoly { width, chunk_width: None } => (*width, *width),
+        LookupTableType::BitPoly {
+            width,
+            chunk_width: Some(cw),
+        } => (*width, *cw),
+        LookupTableType::BitPoly {
+            width,
+            chunk_width: None,
+        } => (*width, *width),
         LookupTableType::Word { .. } => return Err(GkrLogupError::WitnessNotInTable),
         LookupTableType::Prescribed { .. }
         | LookupTableType::Selected { .. }
@@ -831,7 +883,11 @@ where
     let num_chunks = meta.num_chunks;
     let witness_len = meta.witness_len;
     let n_vars = (witness_len as f64).log2() as usize;
-    assert_eq!(1usize << n_vars, witness_len, "witness_len must be a power of 2");
+    assert_eq!(
+        1usize << n_vars,
+        witness_len,
+        "witness_len must be a power of 2"
+    );
     match selections {
         // A selection's leaves run over the group's own columns, a block
         // each; every other table decomposes a cell into chunks.
@@ -904,14 +960,14 @@ where
 
     let witness_result =
         batched_gkr_fraction_verify(transcript, &proof.witness_gkr, w_num_vars, field_cfg)?;
-    let table_result =
-        gkr_fraction_verify(transcript, &proof.table_gkr, t_num_vars, field_cfg)?;
+    let table_result = gkr_fraction_verify(transcript, &proof.table_gkr, t_num_vars, field_cfg)?;
 
     // ---- Step 3: Cross-check roots ----
     {
         let weights = tree_weights(&meta.table_type, &alpha_powers);
         let roots_q = &proof.witness_gkr.roots_q;
-        // Every root enters the cross-check, but only one tree per lookup has its leaves checked.
+        // Every root enters the cross-check, but only one tree per lookup has
+        // its leaves checked.
         if roots_q.len() != num_lookups || proof.witness_gkr.roots_p.len() != num_lookups {
             return Err(GkrLogupError::GkrRootMismatch);
         }
@@ -961,7 +1017,11 @@ where
                 m_sum = m_sum + &aggregated_multiplicities[ell][j];
             }
             // A permuted group has no table to account for its leaves.
-            let expected = if table_len == 0 { 0 } else { leaves_read(ell) as u64 };
+            let expected = if table_len == 0 {
+                0
+            } else {
+                leaves_read(ell) as u64
+            };
             if m_sum != F::from_with_cfg(expected, field_cfg) {
                 return Err(GkrLogupError::MultiplicitySumMismatch { expected, got: 0 });
             }
@@ -970,8 +1030,16 @@ where
     };
 
     if table_result.point.is_empty() {
-        let expected_p = if table_len > 0 { combined_mults[0].clone() } else { zero.clone() };
-        let expected_q = if table_len > 0 { beta.clone() - &subtable[0] } else { one.clone() };
+        let expected_p = if table_len > 0 {
+            combined_mults[0].clone()
+        } else {
+            zero.clone()
+        };
+        let expected_q = if table_len > 0 {
+            beta.clone() - &subtable[0]
+        } else {
+            one.clone()
+        };
         if expected_p != table_result.expected_p || expected_q != table_result.expected_q {
             return Err(GkrLogupError::GkrLeafMismatch);
         }
@@ -1050,14 +1118,14 @@ where
         if lifts.len() != num_chunks {
             return Err(GkrLogupError::GkrLeafMismatch);
         }
-        // A lift holds chunk_width coefficients (one for an int column); ψ_a must see no more.
+        // A lift holds chunk_width coefficients (one for an int column); ψ_a
+        // must see no more.
         if lifts.iter().any(|lift| lift.coeffs.len() > chunk_width) {
             return Err(GkrLogupError::GkrLeafMismatch);
         }
         let mut psi_combined = zero.clone();
         for k in 0..num_chunks {
-            let psi =
-                eval_at_projecting_element::<F>(&lifts[k], projecting_element_f, field_cfg);
+            let psi = eval_at_projecting_element::<F>(&lifts[k], projecting_element_f, field_cfg);
             psi_combined = psi_combined + &(eq_at_outer[k].clone() * &psi);
         }
         let expected_q_local = beta.clone() * &covered - &psi_combined + &padding;
@@ -1079,7 +1147,11 @@ where
             .map(|ell| combine_chunks::<F>(&proof.chunk_lifts[ell], chunk_width, width, &zero))
             .collect(),
         // A prescribed cell is looked up whole: its one chunk is the claim.
-        _ => proof.chunk_lifts.iter().map(|lifts| lifts[0].clone()).collect(),
+        _ => proof
+            .chunk_lifts
+            .iter()
+            .map(|lifts| lifts[0].clone())
+            .collect(),
     };
 
     Ok(GkrLogupGroupSubclaim {
@@ -1156,7 +1228,10 @@ pub fn lift_scalar<F: PrimeField>(poly: &DynamicPolynomialF<F>, zero: &F) -> F {
 
 /// `eq(·, point)` table, or the one-entry table `[1]` for an empty point
 /// (a single chunk / a single column leaves no outer variables).
-fn eq_table_or_unit<F: PrimeField>(point: &[F], field_cfg: &F::Config) -> Result<Vec<F>, ArithErrors> {
+fn eq_table_or_unit<F: PrimeField>(
+    point: &[F],
+    field_cfg: &F::Config,
+) -> Result<Vec<F>, ArithErrors> {
     if point.is_empty() {
         Ok(vec![F::one_with_cfg(field_cfg)])
     } else {
@@ -1180,8 +1255,8 @@ where
     F::Config: Sync,
 {
     let zero = F::zero_with_cfg(field_cfg);
-    let eq_table =
-        build_eq_x_r_vec(point, field_cfg).expect("compute_int_column_evals: eq table build failed");
+    let eq_table = build_eq_x_r_vec(point, field_cfg)
+        .expect("compute_int_column_evals: eq table build failed");
     cfg_iter!(cols)
         .map(|col| {
             let mut acc = zero.clone();
@@ -1210,7 +1285,11 @@ pub fn prove_group_int<F, I>(
     instance: &IntLookupInstance<'_, I>,
     field_cfg: &F::Config,
 ) -> Result<
-    (GkrLogupGroupProof<F>, GkrLogupGroupMeta, GkrLogupGroupSubclaim<F>),
+    (
+        GkrLogupGroupProof<F>,
+        GkrLogupGroupMeta,
+        GkrLogupGroupSubclaim<F>,
+    ),
     GkrLogupError<F>,
 >
 where
@@ -1221,7 +1300,10 @@ where
     I: ConstTranscribable + Send + Sync,
 {
     let width = match instance.table_type {
-        LookupTableType::Word { width, chunk_width: None } => width,
+        LookupTableType::Word {
+            width,
+            chunk_width: None,
+        } => width,
         _ => return Err(GkrLogupError::WitnessNotInTable),
     };
     assert!(
@@ -1234,7 +1316,11 @@ where
     let n_vars = instance.n_vars;
     let witness_len = 1usize << n_vars;
     for col in &instance.parent_columns {
-        assert_eq!(col.evaluations.len(), witness_len, "int column length must be 2^n_vars");
+        assert_eq!(
+            col.evaluations.len(),
+            witness_len,
+            "int column length must be 2^n_vars"
+        );
     }
     let one = F::one_with_cfg(field_cfg);
     let zero = F::zero_with_cfg(field_cfg);
@@ -1282,8 +1368,12 @@ where
             idx.iter().fold(vec![0u64; table_len], fold_col)
         }
     };
-    let agg_mults: Vec<Vec<F>> =
-        vec![counts.into_iter().map(|c| F::from_with_cfg(c, field_cfg)).collect()];
+    let agg_mults: Vec<Vec<F>> = vec![
+        counts
+            .into_iter()
+            .map(|c| F::from_with_cfg(c, field_cfg))
+            .collect(),
+    ];
 
     // ---- Step 4: absorb the multiplicities, sample β (and α, unused with a
     // single instance but kept for transcript symmetry with the bin path) ----
@@ -1330,9 +1420,13 @@ where
     let witness_result = batched_gkr_fraction_prove(transcript, &[witness_tree], field_cfg);
     let (table_gkr, _table_eval_point) = gkr_fraction_prove(transcript, &table_tree, field_cfg);
 
-    // ---- Step 9: per-column evals at r_inner (the degree-0 "chunk lifts") ----
+    // ---- Step 9: per-column evals at r_inner (the degree-0 "chunk lifts")
+    // ----
     let r_full = &witness_result.eval_point;
-    assert!(r_full.len() >= n_vars, "GKR descent must have at least n_vars row variables");
+    assert!(
+        r_full.len() >= n_vars,
+        "GKR descent must have at least n_vars row variables"
+    );
     let r_inner: Vec<F> = r_full[..n_vars].to_vec();
     let eq_inner = build_eq_x_r_vec(&r_inner, field_cfg).map_err(GkrLogupError::EqBuildError)?;
     let evals: Vec<F> = cfg_iter!(idx)
@@ -1392,7 +1486,10 @@ where
     F::Config: Sync,
 {
     let width = match &meta.table_type {
-        LookupTableType::Word { width, chunk_width: None } => *width,
+        LookupTableType::Word {
+            width,
+            chunk_width: None,
+        } => *width,
         _ => return Err(GkrLogupError::WitnessNotInTable),
     };
     if !(1..=24).contains(&width) {
@@ -1644,8 +1741,9 @@ mod tests {
         rng: &mut impl RngCore,
     ) -> DenseMultilinearExtension<BinaryPoly<32>> {
         let len = 1usize << n_vars;
-        let evals: Vec<BinaryPoly<32>> =
-            (0..len).map(|_| BinaryPoly::<32>::from(rng.next_u32())).collect();
+        let evals: Vec<BinaryPoly<32>> = (0..len)
+            .map(|_| BinaryPoly::<32>::from(rng.next_u32()))
+            .collect();
         DenseMultilinearExtension::from_evaluations_vec(n_vars, evals, BinaryPoly::<32>::zero())
     }
 
@@ -1664,7 +1762,10 @@ mod tests {
         let instance = IntLookupInstance::<'_, i64> {
             parent_columns: vec![&parent],
             parent_column_indices: vec![0],
-            table_type: LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 },
+            table_type: LookupTableType::Prescribed {
+                values: (1..=9).collect(),
+                pad: 0,
+            },
             n_vars,
         };
 
@@ -1677,11 +1778,13 @@ mod tests {
         );
 
         let mut v_ts = Blake3Transcript::new();
-        let verifier_sub =
-            verify_group::<F>(&mut v_ts, &proof, &meta, &a, &cfg).expect("verify");
+        let verifier_sub = verify_group::<F>(&mut v_ts, &proof, &meta, &a, &cfg).expect("verify");
 
         assert_eq!(prover_sub.r_inner, verifier_sub.r_inner);
-        assert_eq!(prover_sub.combined_polynomial, verifier_sub.combined_polynomial);
+        assert_eq!(
+            prover_sub.combined_polynomial,
+            verifier_sub.combined_polynomial
+        );
 
         let eq = build_eq_x_r_vec(&verifier_sub.r_inner, &cfg).expect("eq");
         let mut expected = F::from(0u64);
@@ -1723,14 +1826,21 @@ mod tests {
     }
 
     fn latin_table(selections: Vec<Vec<(u32, u32)>>) -> LookupTableType {
-        LookupTableType::Selected { values: (1..=3).collect(), selections }
+        LookupTableType::Selected {
+            values: (1..=3).collect(),
+            selections,
+        }
     }
 
     fn prove_latin(
         columns: &[DenseMultilinearExtension<Inner>],
         table_type: LookupTableType,
     ) -> Result<
-        (GkrLogupGroupProof<F>, GkrLogupGroupMeta, GkrLogupGroupSubclaim<F>),
+        (
+            GkrLogupGroupProof<F>,
+            GkrLogupGroupMeta,
+            GkrLogupGroupSubclaim<F>,
+        ),
         GkrLogupError<F>,
     > {
         let instance = SelectedLookupInstance::<'_, F> {
@@ -1742,7 +1852,8 @@ mod tests {
         prove_group_selected::<F>(&mut Blake3Transcript::new(), &instance, &())
     }
 
-    /// A latin square's selections bound to an all-ones grid through second coefficients.
+    /// A latin square's selections bound to an all-ones grid through second
+    /// coefficients.
     #[test]
     fn a_selected_lift_past_one_coefficient_is_refused() {
         let rows = 8;
@@ -1753,9 +1864,12 @@ mod tests {
         let a: F = F::from(7u64);
         let eq = build_eq_x_r_vec(&sub.r_inner, &()).expect("eq");
         let eval = |col: &DenseMultilinearExtension<Inner>| {
-            col.evaluations.iter().zip(&eq).fold(F::from(0u64), |acc, (c, e)| {
-                acc + &(e.clone() * &F::new_unchecked_with_cfg(c.clone(), &()))
-            })
+            col.evaluations
+                .iter()
+                .zip(&eq)
+                .fold(F::from(0u64), |acc, (c, e)| {
+                    acc + &(e.clone() * &F::new_unchecked_with_cfg(c.clone(), &()))
+                })
         };
         for (lift, column) in proof.chunk_lifts[0].iter_mut().zip(&truth) {
             let held = eval(column);
@@ -1763,7 +1877,10 @@ mod tests {
             *lift = DynamicPolynomialF::new_trimmed(vec![held, shown]);
         }
         let res = verify_group::<F>(&mut Blake3Transcript::new(), &proof, &meta, &a, &());
-        assert!(matches!(res, Err(GkrLogupError::GkrLeafMismatch)), "{res:?}");
+        assert!(
+            matches!(res, Err(GkrLogupError::GkrLeafMismatch)),
+            "{res:?}"
+        );
     }
 
     /// Six selections over three columns -- neither count a power of two --
@@ -1776,7 +1893,11 @@ mod tests {
         let (proof, meta, prover_sub) =
             prove_latin(&columns, latin_table(latin_selections())).expect("prove");
         assert_eq!(meta.num_lookups, 6);
-        assert_eq!(proof.chunk_lifts.len(), 1, "every selection reads the same columns");
+        assert_eq!(
+            proof.chunk_lifts.len(),
+            1,
+            "every selection reads the same columns"
+        );
         assert!(proof.aggregated_multiplicities.is_empty());
 
         let mut v_ts = Blake3Transcript::new();
@@ -1814,7 +1935,14 @@ mod tests {
 
     fn square_with_sorted_rows() -> Vec<DenseMultilinearExtension<Inner>> {
         latin_square(
-            [[1, 2, 3], [2, 3, 1], [3, 1, 2], [1, 2, 3], [1, 2, 3], [1, 2, 3]],
+            [
+                [1, 2, 3],
+                [2, 3, 1],
+                [3, 1, 2],
+                [1, 2, 3],
+                [1, 2, 3],
+                [1, 2, 3],
+            ],
             8,
         )
     }
@@ -1840,7 +1968,14 @@ mod tests {
     fn a_permuted_pair_prescribes_no_value() {
         let a: F = F::from(7u64);
         let columns = latin_square(
-            [[41, 42, 43], [2, 3, 1], [3, 1, 2], [41, 42, 43], [1, 2, 3], [1, 2, 3]],
+            [
+                [41, 42, 43],
+                [2, 3, 1],
+                [3, 1, 2],
+                [41, 42, 43],
+                [1, 2, 3],
+                [1, 2, 3],
+            ],
             8,
         );
         let (proof, meta, _) = prove_latin(&columns, sorted_pairs()).expect("prove");
@@ -1927,7 +2062,10 @@ mod tests {
         let instance = IntLookupInstance::<'_, i64> {
             parent_columns: vec![&parent],
             parent_column_indices: vec![0],
-            table_type: LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 },
+            table_type: LookupTableType::Prescribed {
+                values: (1..=9).collect(),
+                pad: 0,
+            },
             n_vars,
         };
 
@@ -1956,7 +2094,10 @@ mod tests {
             let instance = IntLookupInstance::<'_, i64> {
                 parent_columns: vec![&parent],
                 parent_column_indices: vec![0],
-                table_type: LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 },
+                table_type: LookupTableType::Prescribed {
+                    values: (1..=9).collect(),
+                    pad: 0,
+                },
                 n_vars,
             };
             let mut ts = Blake3Transcript::new();
@@ -1976,8 +2117,14 @@ mod tests {
         let n_vars = 2; // W = 4.
         let parent = DenseMultilinearExtension::from_evaluations_vec(n_vars, vec![1i64; 4], 0i64);
         for table_type in [
-            LookupTableType::Prescribed { values: vec![1, 2, 3], pad: 2 },
-            LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 },
+            LookupTableType::Prescribed {
+                values: vec![1, 2, 3],
+                pad: 2,
+            },
+            LookupTableType::Prescribed {
+                values: (1..=9).collect(),
+                pad: 0,
+            },
         ] {
             let instance = IntLookupInstance::<'_, i64> {
                 parent_columns: vec![&parent],
@@ -1998,7 +2145,10 @@ mod tests {
         let parent = rand_binary_poly_col(n_vars, &mut rng);
 
         let a: F = F::from(rng.next_u64());
-        let table_type = LookupTableType::BitPoly { width: 32, chunk_width: Some(8) };
+        let table_type = LookupTableType::BitPoly {
+            width: 32,
+            chunk_width: Some(8),
+        };
 
         let instance = BinaryPolyLookupInstance::<'_, F, 32> {
             parent_columns: vec![&parent],
@@ -2013,15 +2163,16 @@ mod tests {
             prove_group::<F, 32>(&mut p_ts, &instance, &cfg).expect("prove");
 
         let mut v_ts = Blake3Transcript::new();
-        let verifier_sub =
-            verify_group::<F>(&mut v_ts, &proof, &meta, &a, &cfg).expect("verify");
+        let verifier_sub = verify_group::<F>(&mut v_ts, &proof, &meta, &a, &cfg).expect("verify");
 
         assert_eq!(prover_sub.r_inner, verifier_sub.r_inner);
-        assert_eq!(prover_sub.combined_polynomial, verifier_sub.combined_polynomial);
+        assert_eq!(
+            prover_sub.combined_polynomial,
+            verifier_sub.combined_polynomial
+        );
 
         // Sanity: combined_polynomial[0] should equal MLE[parent](r_inner).
-        let parent_lift =
-            compute_binary_poly_lift::<F, 32>(&parent, &verifier_sub.r_inner, &cfg);
+        let parent_lift = compute_binary_poly_lift::<F, 32>(&parent, &verifier_sub.r_inner, &cfg);
         assert_eq!(verifier_sub.combined_polynomial[0], parent_lift);
     }
 
@@ -2034,7 +2185,10 @@ mod tests {
         let p2 = rand_binary_poly_col(n_vars, &mut rng);
 
         let a: F = F::from(rng.next_u64());
-        let table_type = LookupTableType::BitPoly { width: 32, chunk_width: Some(8) };
+        let table_type = LookupTableType::BitPoly {
+            width: 32,
+            chunk_width: Some(8),
+        };
         let instance = BinaryPolyLookupInstance::<'_, F, 32> {
             parent_columns: vec![&p1, &p2],
             parent_column_indices: vec![0, 1],
@@ -2060,7 +2214,10 @@ mod tests {
         let instance = BinaryPolyLookupInstance::<'_, F, 32> {
             parent_columns: vec![&parent],
             parent_column_indices: vec![0],
-            table_type: LookupTableType::BitPoly { width: 32, chunk_width: Some(8) },
+            table_type: LookupTableType::BitPoly {
+                width: 32,
+                chunk_width: Some(8),
+            },
             projecting_element_f: &a,
             n_vars,
         };
@@ -2070,18 +2227,30 @@ mod tests {
         // A coefficient 2 puts cell 5 outside the BitPoly table.
         let (zero, one) = (F::from(0u64), F::from(1u64));
         let mut cells: Vec<Vec<u64>> = (0..rows)
-            .map(|i| (0..width).map(|p| (((i * 37 + 11) >> p) & 1) as u64).collect())
+            .map(|i| {
+                (0..width)
+                    .map(|p| (((i * 37 + 11) >> p) & 1) as u64)
+                    .collect()
+            })
             .collect();
         cells[5][3] = 2;
         // Leaf k·W + i is chunk k of cell i.
         let leaves: Vec<&[u64]> = (0..width / cw)
             .flat_map(|k| cells.iter().map(move |c| &c[k * cw..(k + 1) * cw]))
             .collect();
-        let psi = |c: &[u64]| c.iter().rev().fold(zero.clone(), |acc, x| acc * &a + &F::from(*x));
+        let psi = |c: &[u64]| {
+            c.iter()
+                .rev()
+                .fold(zero.clone(), |acc, x| acc * &a + &F::from(*x))
+        };
         let table = generate_bitpoly_table::<F>(cw, &a, &cfg);
         let mut counts = vec![0u64; table.len()];
         for c in &leaves {
-            let n: usize = c.iter().enumerate().map(|(p, &x)| (x.min(1) as usize) << p).sum();
+            let n: usize = c
+                .iter()
+                .enumerate()
+                .map(|(p, &x)| (x.min(1) as usize) << p)
+                .sum();
             counts[n] += 1;
         }
         let mults: Vec<F> = counts.iter().map(|&c| F::from(c)).collect();
@@ -2095,10 +2264,13 @@ mod tests {
             vec![one.clone(); leaves.len()],
             leaves.iter().map(|c| beta.clone() - &psi(c)).collect(),
         );
-        let table_tree =
-            build_fraction_tree(mults.clone(), table.iter().map(|t| beta.clone() - t).collect());
+        let table_tree = build_fraction_tree(
+            mults.clone(),
+            table.iter().map(|t| beta.clone() - t).collect(),
+        );
 
-        // A tree of zero numerators adds only its root denominator to the cross-check.
+        // A tree of zero numerators adds only its root denominator to the
+        // cross-check.
         let (w, t) = (witness_tree.last().unwrap(), table_tree.last().unwrap());
         let mut extra_q = vec![one.clone(); leaves.len()];
         extra_q[0] = w.p[0].clone() * &t.q[0] / &(t.p[0].clone() * &w.q[0]);
@@ -2134,7 +2306,10 @@ mod tests {
         let n_vars = 5;
         let parent = rand_binary_poly_col(n_vars, &mut rng);
         let a: F = F::from(rng.next_u64());
-        let table_type = LookupTableType::BitPoly { width: 32, chunk_width: Some(8) };
+        let table_type = LookupTableType::BitPoly {
+            width: 32,
+            chunk_width: Some(8),
+        };
         let instance = BinaryPolyLookupInstance::<'_, F, 32> {
             parent_columns: vec![&parent],
             parent_column_indices: vec![0],
@@ -2161,7 +2336,10 @@ mod tests {
         let n_vars = 5;
         let parent = rand_binary_poly_col(n_vars, &mut rng);
         let a: F = F::from(rng.next_u64());
-        let table_type = LookupTableType::BitPoly { width: 32, chunk_width: Some(8) };
+        let table_type = LookupTableType::BitPoly {
+            width: 32,
+            chunk_width: Some(8),
+        };
         let instance = BinaryPolyLookupInstance::<'_, F, 32> {
             parent_columns: vec![&parent],
             parent_column_indices: vec![0],
@@ -2172,7 +2350,8 @@ mod tests {
         let mut p_ts = Blake3Transcript::new();
         let (mut proof, meta, _) = prove_group::<F, 32>(&mut p_ts, &instance, &cfg).expect("prove");
 
-        // Move the top chunk's constant term to X^8, past the chunk: ψ_a sees the same value.
+        // Move the top chunk's constant term to X^8, past the chunk: ψ_a sees
+        // the same value.
         let a_8 = (0..8).fold(F::from(1u64), |acc, _| acc * &a);
         let chunk = &mut proof.chunk_lifts[0][3].coeffs;
         chunk.resize(8, F::from(0u64));
@@ -2191,7 +2370,10 @@ mod tests {
         let n_vars = 5;
         let parent = rand_binary_poly_col(n_vars, &mut rng);
         let a: F = F::from(rng.next_u64());
-        let table_type = LookupTableType::BitPoly { width: 32, chunk_width: Some(8) };
+        let table_type = LookupTableType::BitPoly {
+            width: 32,
+            chunk_width: Some(8),
+        };
         let instance = BinaryPolyLookupInstance::<'_, F, 32> {
             parent_columns: vec![&parent],
             parent_column_indices: vec![0],
@@ -2212,7 +2394,11 @@ mod tests {
 
     // ---- int-column (Word table) variant ----
 
-    fn rand_int_col(n_vars: usize, width: usize, rng: &mut impl RngCore) -> DenseMultilinearExtension<i64> {
+    fn rand_int_col(
+        n_vars: usize,
+        width: usize,
+        rng: &mut impl RngCore,
+    ) -> DenseMultilinearExtension<i64> {
         let len = 1usize << n_vars;
         let mask = (1u64 << width) - 1;
         let evals: Vec<i64> = (0..len).map(|_| (rng.next_u64() & mask) as i64).collect();
@@ -2231,11 +2417,16 @@ mod tests {
     fn int_round_trip(num_cols: usize, width: usize, n_vars: usize, seed: u64) {
         let cfg = ();
         let mut rng = StdRng::seed_from_u64(seed);
-        let cols: Vec<_> = (0..num_cols).map(|_| rand_int_col(n_vars, width, &mut rng)).collect();
+        let cols: Vec<_> = (0..num_cols)
+            .map(|_| rand_int_col(n_vars, width, &mut rng))
+            .collect();
         let instance = IntLookupInstance::<'_, i64> {
             parent_columns: cols.iter().collect(),
             parent_column_indices: (0..num_cols).collect(),
-            table_type: LookupTableType::Word { width, chunk_width: None },
+            table_type: LookupTableType::Word {
+                width,
+                chunk_width: None,
+            },
             n_vars,
         };
         let mut p_ts = Blake3Transcript::new();
@@ -2255,9 +2446,14 @@ mod tests {
             );
         }
         // serialization round trip of the group payload via the top-level proof
-        let full = super::super::structs::GkrLogupLookupProof { groups: vec![proof], group_meta: vec![meta] };
+        let full = super::super::structs::GkrLogupLookupProof {
+            groups: vec![proof],
+            group_meta: vec![meta],
+        };
         let mut bytes = vec![0u8; zinc_transcript::traits::Transcribable::get_num_bytes(&full)];
-        zinc_transcript::traits::GenTranscribable::write_transcription_bytes_exact(&full, &mut bytes);
+        zinc_transcript::traits::GenTranscribable::write_transcription_bytes_exact(
+            &full, &mut bytes,
+        );
         let back = <super::super::structs::GkrLogupLookupProof<F> as zinc_transcript::traits::GenTranscribable>::read_transcription_bytes_exact(&bytes);
         assert_eq!(full, back);
     }
@@ -2294,7 +2490,10 @@ mod tests {
             let instance = IntLookupInstance::<'_, i64> {
                 parent_columns: vec![&bad],
                 parent_column_indices: vec![0],
-                table_type: LookupTableType::Word { width: 8, chunk_width: None },
+                table_type: LookupTableType::Word {
+                    width: 8,
+                    chunk_width: None,
+                },
                 n_vars,
             };
             let mut p_ts = Blake3Transcript::new();
@@ -2316,7 +2515,10 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(16);
         let n_vars = 5;
         let col = rand_int_col(n_vars, 16, &mut rng);
-        let chunked = LookupTableType::Word { width: 16, chunk_width: Some(8) };
+        let chunked = LookupTableType::Word {
+            width: 16,
+            chunk_width: Some(8),
+        };
         let instance = IntLookupInstance::<'_, i64> {
             parent_columns: vec![&col],
             parent_column_indices: vec![0],
@@ -2330,11 +2532,15 @@ mod tests {
         ));
 
         let whole = IntLookupInstance {
-            table_type: LookupTableType::Word { width: 16, chunk_width: None },
+            table_type: LookupTableType::Word {
+                width: 16,
+                chunk_width: None,
+            },
             ..instance
         };
         let mut p_ts = Blake3Transcript::new();
-        let (proof, mut meta, _) = prove_group_int::<F, i64>(&mut p_ts, &whole, &cfg).expect("prove");
+        let (proof, mut meta, _) =
+            prove_group_int::<F, i64>(&mut p_ts, &whole, &cfg).expect("prove");
         meta.table_type = chunked;
         let a = F::from(7u64);
         assert!(verify_group_int::<F>(&mut Blake3Transcript::new(), &proof, &meta, &cfg).is_err());
@@ -2350,11 +2556,15 @@ mod tests {
         let instance = IntLookupInstance::<'_, i64> {
             parent_columns: cols.iter().collect(),
             parent_column_indices: vec![0, 1],
-            table_type: LookupTableType::Word { width: 8, chunk_width: None },
+            table_type: LookupTableType::Word {
+                width: 8,
+                chunk_width: None,
+            },
             n_vars,
         };
         let mut p_ts = Blake3Transcript::new();
-        let (mut proof, meta, _) = prove_group_int::<F, i64>(&mut p_ts, &instance, &cfg).expect("prove");
+        let (mut proof, meta, _) =
+            prove_group_int::<F, i64>(&mut p_ts, &instance, &cfg).expect("prove");
         let e = lift_scalar(&proof.chunk_lifts[0][1], &F::from(0u64));
         proof.chunk_lifts[0][1] = DynamicPolynomialF::new_trimmed(vec![e + F::from(1u64)]);
         let mut v_ts = Blake3Transcript::new();
@@ -2362,7 +2572,8 @@ mod tests {
 
         // and a tampered multiplicity
         let mut p_ts = Blake3Transcript::new();
-        let (mut proof, meta, _) = prove_group_int::<F, i64>(&mut p_ts, &instance, &cfg).expect("prove");
+        let (mut proof, meta, _) =
+            prove_group_int::<F, i64>(&mut p_ts, &instance, &cfg).expect("prove");
         proof.aggregated_multiplicities[0][0] =
             proof.aggregated_multiplicities[0][0].clone() + F::from(1u64);
         let mut v_ts = Blake3Transcript::new();

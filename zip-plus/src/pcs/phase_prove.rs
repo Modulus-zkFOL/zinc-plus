@@ -72,12 +72,12 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
     /// 2. Per polynomial, samples random challenges `alphas` (`[α_0, …, α_d]`).
     ///    For each decoded row `w_j` takes the inner product `<entry, alphas>`
     ///    of every entry in the row, producing `w'_j` — a row of `CombR`
-    ///    integers. For scalar lanes (`degree_bound = 0`) a batch of more
-    ///    than one polynomial still gets one random `α_0` per polynomial: the
-    ///    batch is folded by *summing* the `w'_j`, so without per-polynomial
-    ///    weights the opening would only bind the sum of the batch's
-    ///    evaluations, not each polynomial's (a single scalar polynomial keeps
-    ///    `α_0 = 1`, so its opening value is its plain evaluation).
+    ///    integers. For scalar lanes (`degree_bound = 0`) a batch of more than
+    ///    one polynomial still gets one random `α_0` per polynomial: the batch
+    ///    is folded by *summing* the `w'_j`, so without per-polynomial weights
+    ///    the opening would only bind the sum of the batch's evaluations, not
+    ///    each polynomial's (a single scalar polynomial keeps `α_0 = 1`, so its
+    ///    opening value is its plain evaluation).
     /// 3. Computes `b` (length `num_rows`), accumulated across all polys: `b_j
     ///    += <w'_j, q_1>` for each row `j`.
     /// 4. Writes `b` to the transcript and computes `eval = <q_0, b>`.
@@ -313,9 +313,10 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
         let num_rows = pp.num_rows;
         let row_len = pp.linear_code.row_len();
 
-        // TODO Lift q0, q1 back to int and take following dot products on ints instead
-        // of MBSInnerProduct in field (see comboned row) We prove evaluations
-        // over the field, so integers need to be mapped to field elements first
+        // TODO Lift q0, q1 back to int and take following dot products on ints
+        // instead of MBSInnerProduct in field (see comboned row) We prove
+        // evaluations over the field, so integers need to be mapped to field
+        // elements first
         let (q_0, q_1) = point_to_tensor(num_rows, point, field_cfg)?;
 
         let degree_bound = Zt::Comb::DEGREE_BOUND;
@@ -325,7 +326,11 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
         // verifier mirrors this in `sample_alphas`).
         let per_poly_alphas: Vec<Vec<Zt::Chal>> = (0..batch_size)
             .map(|_| {
-                Self::sample_alphas_for_poly(&mut transcript.fs_transcript, degree_bound, batch_size)
+                Self::sample_alphas_for_poly(
+                    &mut transcript.fs_transcript,
+                    degree_bound,
+                    batch_size,
+                )
             })
             .collect();
 
@@ -346,7 +351,8 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
         };
 
         // `b` (per-row sums across the batch) and the combined row
-        // (`combined_row[col] = Σ_i Σ_j coeffs[j] · poly_i[j · row_len + col]`).
+        // (`combined_row[col] = Σ_i Σ_j coeffs[j] · poly_i[j · row_len +
+        // col]`).
         let (b, combined_row): (Vec<F>, Vec<Zt::CombR>) = if num_rows == 1 {
             // Single-row layout: the row-combination coefficient is the
             // constant 1 and nothing is drawn from the transcript between
@@ -379,7 +385,9 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
                         b0 += &MBSInnerProduct::inner_product_field(&row, &q_1, zero_f.clone())?;
                         cfg_iter_mut!(combined)
                             .zip(cfg_iter!(row))
-                            .for_each(|(acc, v)| Self::accumulate::<CHECK_FOR_OVERFLOW>(acc, v.clone()));
+                            .for_each(|(acc, v)| {
+                                Self::accumulate::<CHECK_FOR_OVERFLOW>(acc, v.clone())
+                            });
                     }
                 }
             }
@@ -603,7 +611,9 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
         let coeffs = if pp.num_rows == 1 {
             vec![Zt::Chal::ONE]
         } else {
-            transcript.fs_transcript.get_challenges::<Zt::Chal>(num_rows)
+            transcript
+                .fs_transcript
+                .get_challenges::<Zt::Chal>(num_rows)
         };
 
         let combined_row: Vec<Zt::CombR> = {

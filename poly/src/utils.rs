@@ -272,13 +272,15 @@ pub fn eq_eval<R: Semiring>(x: &[R], y: &[R], one: R) -> Result<R, ArithErrors> 
 /// so that the point never has to be materialized.
 #[allow(clippy::arithmetic_side_effects)]
 pub fn eq_eval_at_index<R: Semiring>(r: &[R], index: usize, one: &R) -> R {
-    r.iter().enumerate().fold(one.clone(), |mut acc, (nu, r_nu)| {
-        acc *= match (index >> nu) & 1 {
-            1 => r_nu.clone(),
-            _ => one.clone() - r_nu,
-        };
-        acc
-    })
+    r.iter()
+        .enumerate()
+        .fold(one.clone(), |mut acc, (nu, r_nu)| {
+            acc *= match (index >> nu) & 1 {
+                1 => r_nu.clone(),
+                _ => one.clone() - r_nu,
+            };
+            acc
+        })
 }
 
 /// Evaluate an MLE at a point using a precomputed eq table.
@@ -508,7 +510,8 @@ mod tests {
 
         let next_1 = build_next_c_r_mle(&r, 1, &()).unwrap();
 
-        // Manually build shift-by-1: evaluations[0] = 0, evaluations[b] = eq(r, b-1)
+        // Manually build shift-by-1: evaluations[0] = 0, evaluations[b] = eq(r,
+        // b-1)
         let eq_r = build_eq_x_r_inner(&r, &()).unwrap();
         let n = 1 << num_vars;
         let mut expected = vec![F::zero().into_inner(); 1];

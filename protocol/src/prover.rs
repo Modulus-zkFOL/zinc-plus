@@ -10,23 +10,23 @@ use zinc_piop::{
     },
     combined_poly_resolver::CombinedPolyResolver,
     ideal_check::IdealCheckProtocol,
-    pointer_query::{
-        PointerQueryPoints, PointerQueryProof, prove_pointer_queries,
-    },
-    lookup::booleanity::{
-        build_shifted_bit_slice_mles, build_virtual_binary_poly_mles,
-        build_virtual_booleanity_mles, compute_bit_slices_flat,
-        compute_shifted_bit_slice_evals_streaming, finalize_booleanity_prover,
-        prepare_booleanity_group,
-    },
     int_multipoint_reducer::{IntClaim as ReducerIntClaim, IntMultipointReducer},
-    lookup::gkr_logup::{
-        BinaryPolyLookupInstance, GkrLogupError, GkrLogupGroupSubclaim, GkrLogupLookupProof,
-        IntLookupInstance, SelectedLookupInstance, combine_chunks, compute_binary_poly_lifts,
-        compute_int_column_evals, lift_scalar, prove_group, prove_group_int,
-        prove_group_prescribed, prove_group_selected,
+    lookup::{
+        booleanity::{
+            build_shifted_bit_slice_mles, build_virtual_binary_poly_mles,
+            build_virtual_booleanity_mles, compute_bit_slices_flat,
+            compute_shifted_bit_slice_evals_streaming, finalize_booleanity_prover,
+            prepare_booleanity_group,
+        },
+        gkr_logup::{
+            BinaryPolyLookupInstance, GkrLogupError, GkrLogupGroupSubclaim, GkrLogupLookupProof,
+            IntLookupInstance, SelectedLookupInstance, combine_chunks, compute_binary_poly_lifts,
+            compute_int_column_evals, lift_scalar, prove_group, prove_group_int,
+            prove_group_prescribed, prove_group_selected,
+        },
     },
     multipoint_eval::{MultipointEval, Proof as MultipointEvalProof},
+    pointer_query::{PointerQueryPoints, PointerQueryProof, prove_pointer_queries},
     projections::{
         ColumnMajorTrace, ProjectedTrace, RowMajorTrace, ScalarMap,
         evaluate_trace_to_column_mles_fast, project_scalars, project_scalars_to_field,
@@ -35,8 +35,8 @@ use zinc_piop::{
     sumcheck::multi_degree::MultiDegreeSumcheck,
 };
 use zinc_poly::{
-    mle::MultilinearExtensionWithConfig,
-    univariate::dynamic::over_field::DynamicPolynomialF,
+    mle::{DenseMultilinearExtension, MultilinearExtensionWithConfig},
+    univariate::{binary::BinaryPoly, dynamic::over_field::DynamicPolynomialF},
 };
 use zinc_transcript::traits::{ConstTranscribable, Transcribable, Transcript};
 use zinc_uair::{
@@ -56,7 +56,6 @@ use zip_plus::{
     },
     pcs_transcript::PcsProverTranscript,
 };
-use zinc_poly::{mle::DenseMultilinearExtension, univariate::binary::BinaryPoly};
 
 /// Drop the witness binary_poly columns the UAIR opted out of (sorted,
 /// dedup'd `skip_indices` relative to `witness_cols`) and return the
@@ -263,9 +262,7 @@ pub struct ProverLifted<'a, Zt: ZincTypes<D>, U: Uair, F: PrimeField, const D: u
     pq_int_lifted_at_r_b: Vec<DynamicPolynomialF<F>>,
 }
 
-impl<'a, Zt: ZincTypes<D>, U: Uair, F: PrimeField, const D: usize>
-    ProverLifted<'a, Zt, U, F, D>
-{
+impl<'a, Zt: ZincTypes<D>, U: Uair, F: PrimeField, const D: usize> ProverLifted<'a, Zt, U, F, D> {
     /// PIOP evaluation point `r_0` produced by step 5. Used by external
     /// per-step bench harnesses (folded paths) to seed step 7 setups.
     pub fn r_0(&self) -> &[F] {
@@ -1760,8 +1757,7 @@ where
     ///   degree:
     ///   - All non-zero-ideal constraints linear → MLE-first lane
     ///     (`prove_linear`).
-    ///   - All non-zero-ideal constraints non-linear → falls back to
-    ///     Combined.
+    ///   - All non-zero-ideal constraints non-linear → falls back to Combined.
     ///   - Mixed → Hybrid lane (`prove_hybrid`), which routes linear
     ///     constraints through MLE-first and non-linear through Combined,
     ///     merging into a single per-constraint claim list.
@@ -1793,7 +1789,11 @@ where
                 if i.is_zero_ideal() {
                     continue;
                 }
-                if *m { any_linear = true } else { any_nonlinear = true }
+                if *m {
+                    any_linear = true
+                } else {
+                    any_nonlinear = true
+                }
             }
             match (any_linear, any_nonlinear) {
                 (true, false) => committed
@@ -2024,9 +2024,8 @@ where
 
     let projected_trace_f =
         evaluate_trace_to_column_mles_fast(trace, &projecting_element_f, &field_cfg);
-    let projected_scalars_f =
-        project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
-            .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
+    let projected_scalars_f = project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
+        .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
 
     // ── Step 4: CPR + booleanity multi-degree sumcheck ──────────────────
     let max_degree = count_max_degree::<U>();
@@ -2070,14 +2069,10 @@ where
     let virtual_mles = if virtual_specs.is_empty() {
         Vec::new()
     } else {
-        let self_bit_slices = compute_bit_slices_flat::<F, D>(
-            &trace.binary_poly[num_pub_bin..],
-            &field_cfg,
-        );
-        let public_bit_slices = compute_bit_slices_flat::<F, D>(
-            &trace.binary_poly[..num_pub_bin],
-            &field_cfg,
-        );
+        let self_bit_slices =
+            compute_bit_slices_flat::<F, D>(&trace.binary_poly[num_pub_bin..], &field_cfg);
+        let public_bit_slices =
+            compute_bit_slices_flat::<F, D>(&trace.binary_poly[..num_pub_bin], &field_cfg);
         let int_witness_cols: Vec<_> = (0..num_wit_int)
             .map(|i| projected_trace_f[int_offset + num_pub_int + i].clone())
             .collect();
@@ -2227,15 +2222,14 @@ where
         )?;
     }
     if let Some(hint_arb) = &hint_arb {
-        let _ =
-            ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::prove_f::<_, CHECK_FOR_OVERFLOW>(
-                &mut pcs_transcript,
-                pp_arb,
-                &witness_trace.arbitrary_poly,
-                &r_0,
-                hint_arb,
-                &field_cfg,
-            )?;
+        let _ = ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::prove_f::<_, CHECK_FOR_OVERFLOW>(
+            &mut pcs_transcript,
+            pp_arb,
+            &witness_trace.arbitrary_poly,
+            &r_0,
+            hint_arb,
+            &field_cfg,
+        )?;
     }
     if let Some(hint_int) = &hint_int {
         let _ = ZipPlus::<ZtF::IntZt, ZtF::IntLc>::prove_f::<_, CHECK_FOR_OVERFLOW>(
@@ -2303,8 +2297,6 @@ where
 // from `witness_lifted_evals` coefficient eighths (see `verify_folded_4x`).
 //
 
-
-
 /// Per-domain (binary / arbitrary / integer) byte breakdown of the
 /// PCS bytes written during step 7 of [`prove_folded_4x`]. Each domain
 /// holds its own [`ZipPlusProveByteBreakdown`] (sums of the four
@@ -2317,7 +2309,6 @@ pub struct FoldedProveZipBreakdown {
     pub arb: ZipPlusProveByteBreakdown,
     pub int: ZipPlusProveByteBreakdown,
 }
-
 
 /// Per-region wall-time breakdown of a single [`prove_folded_4x`] run,
 /// populated by [`prove_folded_4x_with_timings`]. Useful as a
@@ -2507,7 +2498,14 @@ where
         INT_QUARTER_LIMBS,
         MLE_FIRST,
         CHECK_FOR_OVERFLOW,
-    >(pp, trace, num_vars, project_scalar, Some(&mut timings), None)?;
+    >(
+        pp,
+        trace,
+        num_vars,
+        project_scalar,
+        Some(&mut timings),
+        None,
+    )?;
 
     let (_compressed, dt) = zip_plus::utils::serialize_and_compress(&proof);
     timings.step8_compress = dt;
@@ -2578,7 +2576,14 @@ where
         INT_QUARTER_LIMBS,
         MLE_FIRST,
         CHECK_FOR_OVERFLOW,
-    >(pp, trace, num_vars, project_scalar, None, Some(&mut breakdown))?;
+    >(
+        pp,
+        trace,
+        num_vars,
+        project_scalar,
+        None,
+        Some(&mut breakdown),
+    )?;
 
     Ok((proof, breakdown))
 }
@@ -2806,9 +2811,8 @@ where
 
     let projected_trace_f =
         evaluate_trace_to_column_mles_fast(trace, &projecting_element_f, &field_cfg);
-    let projected_scalars_f =
-        project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
-            .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
+    let projected_scalars_f = project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
+        .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
     if let Some(t) = timings.as_mut() {
         t.step3_eval_projection = _t_step3.elapsed();
     }
@@ -2847,14 +2851,10 @@ where
     let virtual_mles = if virtual_specs.is_empty() {
         Vec::new()
     } else {
-        let self_bit_slices = compute_bit_slices_flat::<F, D>(
-            &trace.binary_poly[num_pub_bin..],
-            &field_cfg,
-        );
-        let public_bit_slices = compute_bit_slices_flat::<F, D>(
-            &trace.binary_poly[..num_pub_bin],
-            &field_cfg,
-        );
+        let self_bit_slices =
+            compute_bit_slices_flat::<F, D>(&trace.binary_poly[num_pub_bin..], &field_cfg);
+        let public_bit_slices =
+            compute_bit_slices_flat::<F, D>(&trace.binary_poly[..num_pub_bin], &field_cfg);
         let int_witness_cols: Vec<_> = (0..num_wit_int)
             .map(|i| projected_trace_f[int_offset + num_pub_int + i].clone())
             .collect();
@@ -2987,9 +2987,7 @@ where
     );
     let int_lifted_evals_4coeff: Vec<DynamicPolynomialF<F>> =
         crate::compute_int_fold_4x_lifted_evals::<F, INT_LIMBS, INT_QUARTER_LIMBS>(
-            &r_0,
-            &trace.int,
-            &field_cfg,
+            &r_0, &trace.int, &field_cfg,
         );
     // Append the 4-coeff int section.
     lifted_evals.extend(int_lifted_evals_4coeff);

@@ -79,8 +79,9 @@ where
         .or_else(|| trace.int.first().map(|c| c.len()))
         .unwrap_or(0);
 
-    // Preallocate the result matrix with the correct number of rows and columns.
-    // (We have to work around the fact that cloned Vec doesn't keep its capacity)
+    // Preallocate the result matrix with the correct number of rows and
+    // columns. (We have to work around the fact that cloned Vec doesn't keep
+    // its capacity)
     let mut result: RowMajorTrace<F> = iter::repeat_with(|| Vec::with_capacity(num_cols))
         .take(num_rows)
         .collect();
@@ -337,9 +338,8 @@ where
 {
     let zero_inner = F::Inner::default();
 
-    let mut result = Vec::with_capacity(
-        trace.binary_poly.len() + trace.arbitrary_poly.len() + trace.int.len(),
-    );
+    let mut result =
+        Vec::with_capacity(trace.binary_poly.len() + trace.arbitrary_poly.len() + trace.int.len());
 
     let bin_proj = BinaryPoly::<D>::prepare_projection(projecting_element);
     cfg_extend!(

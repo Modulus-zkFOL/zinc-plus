@@ -44,7 +44,8 @@ pub struct GkrFractionProof<F: PrimeField> {
 /// then reveals the four child-MLE evaluations at the subclaim point.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GkrLayerProof<F: PrimeField> {
-    /// Sumcheck proof for this layer (`None` for layer 0 which has 0 variables).
+    /// Sumcheck proof for this layer (`None` for layer 0 which has 0
+    /// variables).
     pub sumcheck_proof: Option<SumcheckProof<F>>,
     /// Evaluation of the left-child numerator MLE at the subclaim point.
     pub p_left: F,
@@ -97,8 +98,9 @@ pub struct BatchedGkrLayerProof<F: PrimeField> {
 /// protocol.
 ///
 /// **Chunks are neither sent nor committed.** The prover sends only:
-///   1. polynomial-valued **chunk lifts** `c_k'^(ell) = MLE[v_k^(ell)](r_inner) ∈ F_q[X]_{<chunk_width}`,
-///      one per `(ell, k)` — `chunk_width` field elements each;
+///   1. polynomial-valued **chunk lifts** `c_k'^(ell) = MLE[v_k^(ell)](r_inner)
+///      ∈ F_q[X]_{<chunk_width}`, one per `(ell, k)` — `chunk_width` field
+///      elements each;
 ///   2. aggregated multiplicities `m_agg^(ell)[j]`;
 ///   3. the witness-side and table-side GKR fractional sumcheck proofs.
 ///
@@ -124,9 +126,10 @@ pub struct GkrLogupGroupProof<F: PrimeField> {
     /// equals the bin commitment's batch size. The verifier alpha-projects
     /// these for the dedicated Zip+ opening at `r_inner`. Parent columns'
     /// entries are cross-bound by `chunk_lifts` (verifier checks
-    /// `bin_lifts_at_r_inner[parent_wit_idx] == Σ_k X^{k·cw} · chunk_lifts[ell][k]`),
-    /// non-parent columns' entries get bound transitively via the same
-    /// alpha-projection (any tampering breaks the Zip+ verify).
+    /// `bin_lifts_at_r_inner[parent_wit_idx] == Σ_k X^{k·cw} ·
+    /// chunk_lifts[ell][k]`), non-parent columns' entries get bound
+    /// transitively via the same alpha-projection (any tampering breaks the
+    /// Zip+ verify).
     pub bin_lifts_at_r_inner: Vec<DynamicPolynomialF<F>>,
     /// Int-group counterpart of `bin_lifts_at_r_inner`: the scalar MLE
     /// evaluation of every witness **int** column at this group's
@@ -284,7 +287,8 @@ where
     let (head, rest) = buf.split_at_mut(total);
     for (i, x) in xs.iter().enumerate() {
         let off = mul!(i, F::Inner::NUM_BYTES);
-        x.inner().write_transcription_bytes_exact(&mut head[off..add!(off, F::Inner::NUM_BYTES)]);
+        x.inner()
+            .write_transcription_bytes_exact(&mut head[off..add!(off, F::Inner::NUM_BYTES)]);
     }
     rest
 }
@@ -303,7 +307,8 @@ where
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
         let off = mul!(i, F::Inner::NUM_BYTES);
-        let inner = F::Inner::read_transcription_bytes_exact(&head[off..add!(off, F::Inner::NUM_BYTES)]);
+        let inner =
+            F::Inner::read_transcription_bytes_exact(&head[off..add!(off, F::Inner::NUM_BYTES)]);
         out.push(F::new_unchecked_with_cfg(inner, cfg));
     }
     (out, rest)
@@ -323,10 +328,7 @@ fn write_u32_prefix<'a>(buf: &'a mut [u8], val: usize) -> &'a mut [u8] {
 /// where the bytes do.
 fn read_u32_prefix(bytes: &[u8]) -> (usize, &[u8]) {
     let (v, rest) = u32::read_transcription_bytes_subset(bytes);
-    (
-        usize::try_from(v).expect("u32 must fit in usize"),
-        rest,
-    )
+    (usize::try_from(v).expect("u32 must fit in usize"), rest)
 }
 
 // ---------- multiplicities as compact counts ----------
@@ -463,10 +465,7 @@ where
 }
 
 #[allow(clippy::arithmetic_side_effects)]
-fn write_gkr_layer<'a, F: PrimeField>(
-    buf: &'a mut [u8],
-    p: &GkrLayerProof<F>,
-) -> &'a mut [u8]
+fn write_gkr_layer<'a, F: PrimeField>(buf: &'a mut [u8], p: &GkrLayerProof<F>) -> &'a mut [u8]
 where
     F::Inner: ConstTranscribable,
     F::Modulus: ConstTranscribable,
@@ -480,7 +479,15 @@ where
         buf[0] = 0;
         buf = &mut buf[1..];
     }
-    write_f_inner_slice(buf, &[p.p_left.clone(), p.p_right.clone(), p.q_left.clone(), p.q_right.clone()])
+    write_f_inner_slice(
+        buf,
+        &[
+            p.p_left.clone(),
+            p.p_right.clone(),
+            p.q_left.clone(),
+            p.q_right.clone(),
+        ],
+    )
 }
 
 #[allow(clippy::arithmetic_side_effects)]
@@ -532,7 +539,10 @@ where
     let l = p.p_lefts.len();
     add!(
         1usize,
-        add!(sc, add!(u32::NUM_BYTES, mul!(mul!(4, l), F::Inner::NUM_BYTES)))
+        add!(
+            sc,
+            add!(u32::NUM_BYTES, mul!(mul!(4, l), F::Inner::NUM_BYTES))
+        )
     )
 }
 
@@ -612,17 +622,11 @@ where
     F::Modulus: ConstTranscribable,
 {
     let layers: usize = p.layer_proofs.iter().map(gkr_layer_num_bytes).sum();
-    add!(
-        mul!(2, F::Inner::NUM_BYTES),
-        add!(u32::NUM_BYTES, layers)
-    )
+    add!(mul!(2, F::Inner::NUM_BYTES), add!(u32::NUM_BYTES, layers))
 }
 
 #[allow(clippy::arithmetic_side_effects)]
-fn write_fraction<'a, F: PrimeField>(
-    buf: &'a mut [u8],
-    p: &GkrFractionProof<F>,
-) -> &'a mut [u8]
+fn write_fraction<'a, F: PrimeField>(buf: &'a mut [u8], p: &GkrFractionProof<F>) -> &'a mut [u8]
 where
     F::Inner: ConstTranscribable,
     F::Modulus: ConstTranscribable,
@@ -744,7 +748,10 @@ fn meta_num_bytes(meta: &GkrLogupGroupMeta) -> usize {
         ),
         add!(
             mul!(4, u32::NUM_BYTES), // num_lookups, num_chunks, chunk_width, witness_len
-            add!(u32::NUM_BYTES, mul!(meta.parent_columns.len(), u32::NUM_BYTES))
+            add!(
+                u32::NUM_BYTES,
+                mul!(meta.parent_columns.len(), u32::NUM_BYTES)
+            )
         )
     )
 }
@@ -793,7 +800,9 @@ fn read_meta(bytes: &[u8]) -> (GkrLogupGroupMeta, &[u8]) {
 // ---------- GkrLogupGroupProof ----------
 
 #[allow(clippy::arithmetic_side_effects)]
-fn group_num_bytes<F: InnerTransparentField + FromPrimitiveWithConfig>(g: &GkrLogupGroupProof<F>) -> usize
+fn group_num_bytes<F: InnerTransparentField + FromPrimitiveWithConfig>(
+    g: &GkrLogupGroupProof<F>,
+) -> usize
 where
     F::Inner: ConstTranscribable,
     F::Modulus: ConstTranscribable,
@@ -863,8 +872,8 @@ where
     }
     buf = write_batched_fraction(buf, &g.witness_gkr);
     buf = write_fraction(buf, &g.table_gkr);
-    buf = DynamicPolyVecF::reinterpret(&g.bin_lifts_at_r_inner)
-        .write_transcription_bytes_subset(buf);
+    buf =
+        DynamicPolyVecF::reinterpret(&g.bin_lifts_at_r_inner).write_transcription_bytes_subset(buf);
     buf = write_u32_prefix(buf, g.int_evals_at_r_inner.len());
     write_f_inner_slice(buf, &g.int_evals_at_r_inner)
 }
@@ -963,16 +972,17 @@ where
             bytes = rest;
             groups.push(g);
         }
-        assert!(
-            bytes.is_empty(),
-            "trailing bytes after GkrLogupLookupProof"
-        );
+        assert!(bytes.is_empty(), "trailing bytes after GkrLogupLookupProof");
         Self { groups, group_meta }
     }
 
     fn write_transcription_bytes_exact(&self, mut buf: &mut [u8]) {
         let n = self.groups.len();
-        assert_eq!(n, self.group_meta.len(), "groups/group_meta length mismatch");
+        assert_eq!(
+            n,
+            self.group_meta.len(),
+            "groups/group_meta length mismatch"
+        );
         if buf.is_empty() {
             assert_eq!(n, 0, "empty buffer requires no groups");
             return;
@@ -1073,11 +1083,18 @@ where
             meta.num_chunks,
             meta.chunk_width,
             meta.witness_len,
-            g.aggregated_multiplicities.first().map(|v| v.len()).unwrap_or(0),
+            g.aggregated_multiplicities
+                .first()
+                .map(|v| v.len())
+                .unwrap_or(0),
         );
 
         let m_bytes = meta_num_bytes(meta);
-        let _ = writeln!(s, "    meta:                                      {}", m_bytes);
+        let _ = writeln!(
+            s,
+            "    meta:                                      {}",
+            m_bytes
+        );
 
         // chunk_lifts
         let mut chunk_lifts_bytes = u32::NUM_BYTES;

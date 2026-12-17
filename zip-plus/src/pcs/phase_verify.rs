@@ -184,8 +184,8 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
         let num_rows = vp.num_rows;
         let row_len = vp.linear_code.row_len();
 
-        // TODO Lift q0, q1 back to int and take following dot products on ints instead
-        // of MBSInnerProduct in field (see combined_row)
+        // TODO Lift q0, q1 back to int and take following dot products on ints
+        // instead of MBSInnerProduct in field (see combined_row)
         let (q_0, q_1) = point_to_tensor(vp.num_rows, point_f, field_cfg)?;
         let zero_f = F::zero_with_cfg(field_cfg);
 
@@ -211,8 +211,8 @@ impl<Zt: ZipTypes, Lc: LinearCode<Zt>> ZipPlus<Zt, Lc> {
         // Ensures b and w are derived from the same underlying rows w'_j.
         // NOTE: CombR entries (Int<M>) can exceed the field's bit-width, so the
         // CombR→F lift must reduce mod p before truncating limbs.
-        // MontyField's FromWithConfig does this; BoxedMontyField's does not and will
-        // panic.
+        // MontyField's FromWithConfig does this; BoxedMontyField's does not and
+        // will panic.
         let lhs = MBSInnerProduct::inner_product_field(&combined_row, &q_1, zero_f.clone())?;
         let rhs = MBSInnerProduct::inner_product_field(&coeffs, &b, zero_f.clone())?;
 
@@ -617,8 +617,9 @@ mod tests {
     fn verification_fails_with_tampered_proof() {
         fn tamper(mut proof: PcsVerifierTranscript) -> PcsVerifierTranscript {
             let original_f0: F = proof.clone().read_field_elements(1).unwrap().remove(0);
-            // Skipping over LENGTH_NUM_BYTES prefix for b field elements, and the modulus
-            // bytes, to flip a byte in the VALUE part of the first b element.
+            // Skipping over LENGTH_NUM_BYTES prefix for b field elements, and
+            // the modulus bytes, to flip a byte in the VALUE part of the first
+            // b element.
             type Mod = <F as Field>::Modulus;
             let offset = Mod::LENGTH_NUM_BYTES + Mod::NUM_BYTES;
             proof.stream.get_mut()[offset] ^= 0x01;
@@ -947,9 +948,9 @@ mod tests {
 
         let point_f: Vec<F> = point.iter().map(|v| v.into_with_cfg(&field_cfg)).collect();
 
-        // New transcript layout: [b field elems] [combined_row] [column openings...]
-        // To trigger "Proximity failure", corrupt a column value (past b +
-        // combined_row).
+        // New transcript layout: [b field elems] [combined_row] [column
+        // openings...] To trigger "Proximity failure", corrupt a column value
+        // (past b + combined_row).
         let row_len = pp.linear_code.row_len();
         let num_bytes_f = eval_f.inner().get_num_bytes();
         let b_section_size = 1 + pp.num_rows * 2 * num_bytes_f;
@@ -1016,9 +1017,9 @@ mod tests {
 
         let point_f: Vec<F> = point.iter().map(|v| v.into_with_cfg(&field_cfg)).collect();
 
-        // New transcript starts with b field elements: [1-byte prefix][modulus|value
-        // per elem]. Flip a byte inside the first b element's VALUE to corrupt
-        // eval consistency.
+        // New transcript starts with b field elements: [1-byte
+        // prefix][modulus|value per elem]. Flip a byte inside the first b
+        // element's VALUE to corrupt eval consistency.
         let num_bytes_f_mod = eval_f.modulus().get_num_bytes();
         let num_bytes_f_val = eval_f.inner().get_num_bytes();
         let flip_at = 1 + num_bytes_f_mod + num_bytes_f_val / 4;
@@ -1350,7 +1351,8 @@ mod tests {
     fn bench_p12_verify() {
         fn inner<const P: usize>() {
             let mut rng = ThreadRng::default();
-            // Match the benchmark's transcript usage for linear code construction
+            // Match the benchmark's transcript usage for linear code
+            // construction
             let poly_size: usize = 1 << P;
             let pp = TestZip::setup(poly_size, C.clone());
 
@@ -1408,7 +1410,8 @@ mod tests {
     fn bench_p12_verify_poly() {
         fn inner<const P: usize>() {
             let mut rng = ThreadRng::default();
-            // Match the benchmark's transcript usage for linear code construction
+            // Match the benchmark's transcript usage for linear code
+            // construction
             let poly_size: usize = 1 << P;
             let pp = TestPolyZip::setup(poly_size, POLY_C.clone());
 
@@ -1436,7 +1439,8 @@ mod tests {
             verifier_transcript.fs_transcript.absorb_slice(&comm.root);
             let field_cfg = get_field_cfg::<PolyZt, F>(&mut verifier_transcript.fs_transcript);
 
-            // Verifier replays verification from the same proof (also like the bench)
+            // Verifier replays verification from the same proof (also like the
+            // bench)
             TestPolyZip::verify::<_, CHECKED>(
                 &mut verifier_transcript,
                 &pp,
@@ -1614,7 +1618,8 @@ mod tests {
             let mut verifier_transcript = prover_transcript.clone().into_verification_transcript();
             verifier_transcript.fs_transcript.absorb_slice(&comm.root);
             let field_cfg = get_field_cfg::<Zt, F>(&mut verifier_transcript.fs_transcript);
-            let alphas = TestZip::sample_alphas(&mut verifier_transcript.fs_transcript, polys.len());
+            let alphas =
+                TestZip::sample_alphas(&mut verifier_transcript.fs_transcript, polys.len());
             let claimed_eval = claimed(&per_poly_evals, &alphas);
             TestZip::verify_with_alphas::<_, CHECKED>(
                 &mut verifier_transcript,
@@ -1637,7 +1642,10 @@ mod tests {
         };
 
         let honest = run(&|evals, alphas| weighted(evals, alphas));
-        assert!(honest.is_ok(), "honest per-polynomial evals must verify: {honest:?}");
+        assert!(
+            honest.is_ok(),
+            "honest per-polynomial evals must verify: {honest:?}"
+        );
         // The prover's returned opening value is exactly that weighted sum.
         {
             let mut t = prover_transcript.clone().into_verification_transcript();

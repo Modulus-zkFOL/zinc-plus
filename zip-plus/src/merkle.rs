@@ -99,11 +99,7 @@ impl MerkleTree {
     /// from all three groups in fixed order (0, 1, 2). Used by
     /// [`crate::pcs::multi_zip::MultiZip3`] to commit two or three
     /// heterogeneous Zip+ instances under a single tree.
-    pub fn new_combined_3<S0, S1, S2>(
-        rows0: &[&[S0]],
-        rows1: &[&[S1]],
-        rows2: &[&[S2]],
-    ) -> Self
+    pub fn new_combined_3<S0, S1, S2>(rows0: &[&[S0]], rows1: &[&[S1]], rows2: &[&[S2]]) -> Self
     where
         S0: ConstTranscribable + Send + Sync,
         S1: ConstTranscribable + Send + Sync,
@@ -203,7 +199,8 @@ where
         .map(|blk| {
             let c0 = blk * LEAF_BLOCK;
             let width = LEAF_BLOCK.min(m_cols - c0);
-            // Column `c` of the block occupies `buf[c * col_bytes..][..col_bytes]`.
+            // Column `c` of the block occupies `buf[c *
+            // col_bytes..][..col_bytes]`.
             let mut buf = vec![0_u8; width * col_bytes];
             for (r, row) in rows.iter().enumerate() {
                 let row_off = r * elem_bytes;
@@ -558,7 +555,8 @@ fn get_path_directions(total_chunks: usize, target_index: usize) -> Vec<PathDire
     let mut current_size = total_chunks;
     let mut current_index = target_index;
 
-    // Iterate top-down (Root to Leaf) to determine the path based on BLAKE3 rules.
+    // Iterate top-down (Root to Leaf) to determine the path based on BLAKE3
+    // rules.
     while current_size > 1 {
         // BLAKE3 split rule: largest power of two less than N
         // (or N/2 if N is power of 2). Above the top power of two the next one
