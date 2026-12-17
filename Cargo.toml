@@ -6,7 +6,7 @@ default-members = ["piop", "poly", "primality", "protocol", "transcript", "utils
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-repository = "https://github.com/NethermindEth/zinc-plus"
+repository = "https://github.com/Modulus-zkFOL/zinc-plus"
 license = "Apache-2.0"
 publish = false
 

@@ -1,28 +1,29 @@
 ## Security
 
-If you believe you have found a security vulnerability in any Nethermind-owned repository that meets [CVE's definition of a security vulnerability](https://www.cve.org/ResourcesSupport/Glossary?activeTerm=glossaryVulnerability), please report it to us as described below.
-We ask you to please not publicly disclose any details of the vulnerability until we have had an opportunity to investigate and address it.
+This repository is the Modulus-zkFOL fork of Zinc+, the proving backend of the
+zkFOL predicate verifier used by the Modulus node.
 
-## Reporting Security Issues
+## Reporting a vulnerability
 
-**Please do not report security vulnerabilities through public GitHub issues.**
+Please do not report security vulnerabilities through public GitHub issues.
 
-Instead, please use GitHub's <!-- TODO(template) update repository url --> [report vulnerability](https://github.com/NethermindEth/rust-template/security/advisories/new) tool to create a draft advisory.
-Please include as much information as you can provide (listed below) to help us better understand the nature and scope of the possible issue:
+Use GitHub's private reporting instead: the **Report a vulnerability** button on
+this repository's [Security tab](https://github.com/Modulus-zkFOL/zinc-plus/security/advisories/new).
+That opens a draft advisory that only the maintainers can see.
 
-* Type of issue.
-* Source files affected by the issue.
-* Location of source code (tag/branch/commit or direct URL).
-* Step-by-step instructions to reproduce the issue and any additional configuration that might be needed.
-* Severity of the issue.
+Please include, as far as you can:
 
-Alternatively, please email <!-- TODO(template) update the email address if needed --> [security@nethermind.io](mailto:security@nethermind.io).
-In case of using the email, please also specify the affected repository.
+* the type of issue;
+* the source files affected;
+* the commit or branch where you found it;
+* steps to reproduce, and any configuration they need;
+* the impact as you understand it.
 
-We will try to address your email as soon as possible.
-But if you have not received an answer after a couple of days, please follow up via email to ensure we received your original message.
+If the issue is also present upstream, in `mariari/zinc-plus` or
+`NethermindEth/zinc-plus`, say so, and we will coordinate with their
+maintainers before anything is disclosed.
 
 ## Fixes
 
-We will release fixes for verified security vulnerabilities.
-We expect to publish vulnerabilities using GitHub <!-- TODO(template) update repo information --> [security advisories](https://github.com/NethermindEth/rust-template/security/advisories).
+Fixes land on the `base` branch and are published as GitHub security
+advisories on this repository.
