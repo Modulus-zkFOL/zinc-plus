@@ -47,8 +47,13 @@ mod tests {
     /// accepts; Baillie–PSW must reject them.
     #[test]
     fn rejects_base_two_strong_pseudoprimes() {
-        for c in [2047u128, 3277, 4033, 4681, 8321, 15841, 29341, 42799, 49141, 52633] {
-            assert!(!MillerRabin::is_probably_prime(&u(c)), "{c} is a base-2 pseudoprime");
+        for c in [
+            2047u128, 3277, 4033, 4681, 8321, 15841, 29341, 42799, 49141, 52633,
+        ] {
+            assert!(
+                !MillerRabin::is_probably_prime(&u(c)),
+                "{c} is a base-2 pseudoprime"
+            );
         }
     }
 

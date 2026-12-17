@@ -1,7 +1,8 @@
 //! ECDSA Jacobian point-doubling UAIR slice (F_p / EC operations — first
 //! increment).
 //!
-//! Spec source: `arithmetization_standalone/hybrid_arithmetics/ecdsa/ecdsa_intro.tex`
+//! Spec source:
+//! `arithmetization_standalone/hybrid_arithmetics/ecdsa/ecdsa_intro.tex`
 //! eqs. 124–127.
 //!
 //! ## What this slice covers
@@ -32,13 +33,13 @@
 //!
 //! ## Soundness caveats
 //!
-//! - The output `(X_mid, Y_mid, Z_mid)` is not range-checked into
-//!   `[0, p)` — a malicious prover could store any equivalent
-//!   representative. Closing this gap requires range-lookup integration.
+//! - The output `(X_mid, Y_mid, Z_mid)` is not range-checked into `[0, p)` — a
+//!   malicious prover could store any equivalent representative. Closing this
+//!   gap requires range-lookup integration.
 //! - Curve-equation membership (`Y² = X³ + 7·Z⁶` in Jacobian form) is not
-//!   enforced. The doubling formulas are valid polynomial identities in
-//!   F_p regardless of curve membership; binding inputs to the curve is a
-//!   separate constraint group, deferred until the full Shamir loop.
+//!   enforced. The doubling formulas are valid polynomial identities in F_p
+//!   regardless of curve membership; binding inputs to the curve is a separate
+//!   constraint group, deferred until the full Shamir loop.
 //!
 //! ## Required Int width
 //!
@@ -52,8 +53,8 @@
 //! ## Out of scope
 //!
 //! - Full Shamir loop (this slice has no row-to-row chaining or shifts).
-//! - Jacobian addition, Shamir addend selection, affine conversion via
-//!   Z⁻¹, signature modular check.
+//! - Jacobian addition, Shamir addend selection, affine conversion via Z⁻¹,
+//!   signature modular check.
 //! - Composition with `Sha256CompressionSliceUair`.
 //! - Public-key validity (Q on curve, non-identity).
 //! - End-to-end protocol test.
@@ -66,8 +67,7 @@ use rand::RngCore;
 use zinc_poly::{mle::DenseMultilinearExtension, univariate::dense::DensePolynomial};
 use zinc_uair::{
     ConstraintBuilder, PublicColumnLayout, ShiftSpec, TotalColumnLayout, TraceRow, Uair,
-    UairSignature, UairTrace,
-    ideal::ImpossibleIdeal,
+    UairSignature, UairTrace, ideal::ImpossibleIdeal,
 };
 
 use crate::GenerateRandomTrace;
@@ -77,7 +77,6 @@ use crate::GenerateRandomTrace;
 // ---------------------------------------------------------------------------
 
 /// Number of 64-bit limbs used by the int columns of this slice.
-///
 pub const EC_FP_INT_LIMBS: usize = 4;
 
 const SECP256K1_P_HEX: &str = concat!(
@@ -215,8 +214,7 @@ where
         let x_sq_x_s = x_sq.clone() * &xs; // X²·X·S = X³·S
         let twelve_x3s = mbs(&x_sq_x_s, &twelve_scalar).expect("12·X³·S overflow");
         let x_sq_xmid = x_sq.clone() * x_mid;
-        let three_xsq_xmid =
-            mbs(&x_sq_xmid, &three_scalar).expect("3·X²·X_mid overflow");
+        let three_xsq_xmid = mbs(&x_sq_xmid, &three_scalar).expect("3·X²·X_mid overflow");
         let s_sq = s_w.clone() * s_w;
         let eight_s_sq = mbs(&s_sq, &eight_scalar).expect("8·S² overflow");
         let c4_inner = y_mid.clone() - &twelve_x3s + &three_xsq_xmid + &eight_s_sq;
@@ -326,10 +324,7 @@ fn rand_fp<Rng: RngCore + ?Sized>(rng: &mut Rng) -> CbUint<EC_FP_INT_LIMBS> {
 }
 
 /// `(a · b) mod p`.
-fn mul_mod_p(
-    a: &CbUint<EC_FP_INT_LIMBS>,
-    b: &CbUint<EC_FP_INT_LIMBS>,
-) -> CbUint<EC_FP_INT_LIMBS> {
+fn mul_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, b: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     let wide: CbUint<{ EC_FP_INT_LIMBS * 2 }> = a.widening_mul(b).into();
     let p_wide: CbUint<{ EC_FP_INT_LIMBS * 2 }> = SECP256K1_P_UINT.resize();
     let p_wide_nz = NonZero::new(p_wide).expect("p is nonzero");
@@ -348,10 +343,7 @@ fn small_mul_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, k: u32) -> CbUint<EC_FP_INT_LIMB
 }
 
 /// `(a − b) mod p`, allowing `a < b`.
-fn sub_mod_p(
-    a: &CbUint<EC_FP_INT_LIMBS>,
-    b: &CbUint<EC_FP_INT_LIMBS>,
-) -> CbUint<EC_FP_INT_LIMBS> {
+fn sub_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, b: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     let p_nz = NonZero::new(SECP256K1_P_UINT).expect("p is nonzero");
     if a.checked_sub(b).is_some().into() {
         a.wrapping_sub(b).rem_vartime(&p_nz)

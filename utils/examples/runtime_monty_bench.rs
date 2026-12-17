@@ -8,7 +8,8 @@
 //!   * bytes allocated (via a counting global allocator) + element footprint.
 //!
 //! Run (release, from the worktree):
-//!   cargo run --offline --release -p zinc-utils --example runtime_monty_bench [LOG2_N]
+//!   cargo run --offline --release -p zinc-utils --example runtime_monty_bench
+//! [LOG2_N]
 //!
 //! Default LOG2_N = 22 (≈4.2M elements).
 #![allow(
@@ -19,14 +20,20 @@
     clippy::needless_range_loop
 )]
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Instant,
+};
 
-use crypto_bigint::modular::{MontyForm, MontyParams};
-use crypto_bigint::{Odd, U256, Uint};
-use zinc_utils::define_modulus;
-use zinc_utils::field::runtime_monty::{Fp, Modulus};
+use crypto_bigint::{
+    Odd, U256, Uint,
+    modular::{MontyForm, MontyParams},
+};
+use zinc_utils::{
+    define_modulus,
+    field::runtime_monty::{Fp, Modulus},
+};
 
 // ---- counting allocator: total bytes requested over the run ----
 static ALLOCATED: AtomicUsize = AtomicUsize::new(0);
@@ -49,14 +56,18 @@ fn allocated() -> usize {
     ALLOCATED.load(Ordering::Relaxed)
 }
 
-// secp256k1 base field prime p = 2^256 - 2^32 - 977 (the main-beta projecting prime).
-const SECP256K1_P_HEX: &str =
-    "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f";
+// secp256k1 base field prime p = 2^256 - 2^32 - 977 (the main-beta projecting
+// prime).
+const SECP256K1_P_HEX: &str = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f";
 
 define_modulus!(Secp, 4);
 
 fn params() -> MontyParams<4> {
-    MontyParams::new(Odd::new(U256::from_be_hex(SECP256K1_P_HEX)).into_option().unwrap())
+    MontyParams::new(
+        Odd::new(U256::from_be_hex(SECP256K1_P_HEX))
+            .into_option()
+            .unwrap(),
+    )
 }
 
 // Cheap deterministic limb generator (xorshift); no rand dependency.
@@ -75,8 +86,9 @@ impl Rng {
     }
 }
 
-/// Build the eq(x,r) multilinear table: out[k] = prod_i (r_i if bit_i(k) else 1-r_i).
-/// In-place doubling — the dominant table builder in the sumcheck prover.
+/// Build the eq(x,r) multilinear table: out[k] = prod_i (r_i if bit_i(k) else
+/// 1-r_i). In-place doubling — the dominant table builder in the sumcheck
+/// prover.
 fn build_eq<T: Copy>(
     r: &[T],
     one: T,
@@ -100,7 +112,8 @@ fn build_eq<T: Copy>(
     buf
 }
 
-/// One sumcheck fold: out[j] = a[2j] + c*(a[2j+1]-a[2j]); repeat down to length 1.
+/// One sumcheck fold: out[j] = a[2j] + c*(a[2j+1]-a[2j]); repeat down to length
+/// 1.
 fn fold_all<T: Copy>(
     mut a: Vec<T>,
     c: T,
@@ -128,7 +141,13 @@ fn hadamard<T: Copy>(a: &[T], b: &[T], mul: &impl Fn(T, T) -> T) -> Vec<T> {
     out
 }
 
-fn dot<T: Copy>(a: &[T], b: &[T], zero: T, add: &impl Fn(T, T) -> T, mul: &impl Fn(T, T) -> T) -> T {
+fn dot<T: Copy>(
+    a: &[T],
+    b: &[T],
+    zero: T,
+    add: &impl Fn(T, T) -> T,
+    mul: &impl Fn(T, T) -> T,
+) -> T {
     let mut acc = zero;
     for i in 0..a.len() {
         acc = add(acc, mul(a[i], b[i]));

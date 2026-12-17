@@ -61,88 +61,94 @@ where
         && projected_scalars
             .values()
             .all(|p| p.degree().unwrap_or(0) == 0);
-    let mut max_degrees_and_combined_poly_rows: Vec<(usize, Vec<DynamicPolynomialF<F>>)> = if scalar_only {
-        let scalar_of = |p: &DynamicPolynomialF<F>| -> F {
-            p.coeffs.first().cloned().unwrap_or_else(|| field_zero.clone())
+    let mut max_degrees_and_combined_poly_rows: Vec<(usize, Vec<DynamicPolynomialF<F>>)> =
+        if scalar_only {
+            let scalar_of = |p: &DynamicPolynomialF<F>| -> F {
+                p.coeffs
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| field_zero.clone())
+            };
+            let scalars_f: ScalarMap<U::Scalar, F> = projected_scalars
+                .iter()
+                .map(|(k, v)| (k.clone(), scalar_of(v)))
+                .collect();
+            cfg_into_iter!(0..num_rows - 1)
+                .map(|row_idx| {
+                    let up: Vec<F> = trace_matrix[row_idx].iter().map(scalar_of).collect();
+                    let down: Vec<F> = uair_sig
+                        .shifts()
+                        .iter()
+                        .map(|spec| {
+                            if row_idx + spec.shift_amount() < num_rows {
+                                scalar_of(
+                                    &trace_matrix[row_idx + spec.shift_amount()][spec.source_col()],
+                                )
+                            } else {
+                                field_zero.clone()
+                            }
+                        })
+                        .collect();
+                    let values = combine_scalar_row::<F, U>(
+                        &up,
+                        &down,
+                        num_constraints,
+                        &scalars_f,
+                        down_layout,
+                    );
+                    (
+                        0,
+                        values
+                            .into_iter()
+                            .map(|v| DynamicPolynomialF::new_trimmed(vec![v]))
+                            .collect(),
+                    )
+                })
+                .collect()
+        } else {
+            cfg_into_iter!(0..num_rows - 1)
+                .map(|row_idx| {
+                    let up = &trace_matrix[row_idx];
+
+                    // Row-shift virtual columns: lifted source value at
+                    // row+shift.
+                    let mut down: Vec<DynamicPolynomialF<F>> = uair_sig
+                        .shifts()
+                        .iter()
+                        .map(|spec| {
+                            if row_idx + spec.shift_amount() < num_rows {
+                                trace_matrix[row_idx + spec.shift_amount()][spec.source_col()]
+                                    .clone()
+                            } else {
+                                DynamicPolynomialF::zero() // zero padding
+                            }
+                        })
+                        .collect();
+
+                    // Bit-op virtual columns: apply op (bit permutation on the
+                    // 32 coefficients) to the row's source F_q[X] cell. Output
+                    // appended after the row-shift down evals — the constraint
+                    // builder reads them via `down.bit_op[k]`.
+                    for spec in uair_sig.bit_op_specs() {
+                        let src_cell = &trace_matrix[row_idx][spec.source_col()];
+                        let op_cell = match spec.op() {
+                            BitOp::Rot(c) => src_cell.rot_c(c),
+                            BitOp::ShiftR(c) => src_cell.shift_r_c(c),
+                        };
+                        down.push(op_cell);
+                    }
+
+                    combine_rows_and_get_max_degree::<F, U>(
+                        up,
+                        &down,
+                        num_constraints,
+                        projected_scalars,
+                        down_layout,
+                        bit_op_count,
+                    )
+                })
+                .collect()
         };
-        let scalars_f: ScalarMap<U::Scalar, F> = projected_scalars
-            .iter()
-            .map(|(k, v)| (k.clone(), scalar_of(v)))
-            .collect();
-        cfg_into_iter!(0..num_rows - 1)
-            .map(|row_idx| {
-                let up: Vec<F> = trace_matrix[row_idx].iter().map(scalar_of).collect();
-                let down: Vec<F> = uair_sig
-                    .shifts()
-                    .iter()
-                    .map(|spec| {
-                        if row_idx + spec.shift_amount() < num_rows {
-                            scalar_of(
-                                &trace_matrix[row_idx + spec.shift_amount()][spec.source_col()],
-                            )
-                        } else {
-                            field_zero.clone()
-                        }
-                    })
-                    .collect();
-                let values = combine_scalar_row::<F, U>(
-                    &up,
-                    &down,
-                    num_constraints,
-                    &scalars_f,
-                    down_layout,
-                );
-                (
-                    0,
-                    values
-                        .into_iter()
-                        .map(|v| DynamicPolynomialF::new_trimmed(vec![v]))
-                        .collect(),
-                )
-            })
-            .collect()
-    } else {
-        cfg_into_iter!(0..num_rows - 1)
-            .map(|row_idx| {
-                let up = &trace_matrix[row_idx];
-
-                // Row-shift virtual columns: lifted source value at row+shift.
-                let mut down: Vec<DynamicPolynomialF<F>> = uair_sig
-                    .shifts()
-                    .iter()
-                    .map(|spec| {
-                        if row_idx + spec.shift_amount() < num_rows {
-                            trace_matrix[row_idx + spec.shift_amount()][spec.source_col()].clone()
-                        } else {
-                            DynamicPolynomialF::zero() // zero padding
-                        }
-                    })
-                    .collect();
-
-                // Bit-op virtual columns: apply op (bit permutation on the
-                // 32 coefficients) to the row's source F_q[X] cell. Output
-                // appended after the row-shift down evals — the constraint
-                // builder reads them via `down.bit_op[k]`.
-                for spec in uair_sig.bit_op_specs() {
-                    let src_cell = &trace_matrix[row_idx][spec.source_col()];
-                    let op_cell = match spec.op() {
-                        BitOp::Rot(c) => src_cell.rot_c(c),
-                        BitOp::ShiftR(c) => src_cell.shift_r_c(c),
-                    };
-                    down.push(op_cell);
-                }
-
-                combine_rows_and_get_max_degree::<F, U>(
-                    up,
-                    &down,
-                    num_constraints,
-                    projected_scalars,
-                    down_layout,
-                    bit_op_count,
-                )
-            })
-            .collect()
-    };
 
     let max_degree = *max_degrees_and_combined_poly_rows
         .iter()
@@ -418,8 +424,9 @@ where
         let coeff_evals: Vec<F::Inner> = (0..num_rows)
             .map(|i| {
                 // Two conditions needed:
-                // 1. i < num_rows - 1: zero out the last row for all columns (both up and down)
-                //    to match the combined poly builder's explicit zero-padding at row N-1.
+                // 1. i < num_rows - 1: zero out the last row for all columns
+                //    (both up and down) to match the combined poly builder's
+                //    explicit zero-padding at row N-1.
                 // 2. i + shift < num_rows: prevent OOB access for shifts > 0.
                 if i < num_rows - 1 && i + shift < num_rows {
                     col.evaluations[i + shift]

@@ -16,12 +16,12 @@ pub mod tables;
 
 pub use protocol::{
     BinaryPolyLookupInstance, IntLookupInstance, SelectedLookupInstance, combine_chunks,
-    compute_binary_poly_lift, compute_binary_poly_lifts, compute_int_column_evals,
-    int_table_index, lift_scalar, prove_group, prove_group_int, prove_group_prescribed,
-    prove_group_selected, verify_group, verify_group_int,
+    compute_binary_poly_lift, compute_binary_poly_lifts, compute_int_column_evals, int_table_index,
+    lift_scalar, prove_group, prove_group_int, prove_group_prescribed, prove_group_selected,
+    verify_group, verify_group_int,
 };
 pub use structs::{
-    BatchedGkrFractionProof, BatchedGkrLayerProof, GkrFractionProof, GkrLayerProof,
-    GkrLogupError, GkrLogupGroupMeta, GkrLogupGroupProof, GkrLogupGroupSubclaim,
-    GkrLogupLookupProof, dump_size_breakdown,
+    BatchedGkrFractionProof, BatchedGkrLayerProof, GkrFractionProof, GkrLayerProof, GkrLogupError,
+    GkrLogupGroupMeta, GkrLogupGroupProof, GkrLogupGroupSubclaim, GkrLogupLookupProof,
+    dump_size_breakdown,
 };

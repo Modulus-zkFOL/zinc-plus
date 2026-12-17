@@ -104,14 +104,14 @@ pub trait IdealCheckProtocol: Uair {
     ///
     /// # Parameters
     /// - `transcript`: the Fiat-Shamir transcript.
-    /// - `row_major_trace` / `column_major_trace`: same projected trace in
-    ///   both layouts.
+    /// - `row_major_trace` / `column_major_trace`: same projected trace in both
+    ///   layouts.
     /// - `projected_scalars`: UAIR scalars projected to
     ///   `DynamicPolynomialF<F>`.
     /// - `num_constraints`: number of constraints this UAIR encodes.
     /// - `num_vars`: number of variables in trace MLEs.
-    /// - `field_cfg`: random field configuration sampled on the previous
-    ///   steps of the overall protocol.
+    /// - `field_cfg`: random field configuration sampled on the previous steps
+    ///   of the overall protocol.
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn prove_hybrid<F>(
         transcript: &mut impl Transcript,
@@ -409,7 +409,8 @@ where
 
         // The fold downstream weighs one value per constraint against a power
         // vector sized for the constraints and the ties both, so a longer list
-        // lands its tail on the ties' powers. One value per constraint, exactly.
+        // lands its tail on the ties' powers. One value per constraint,
+        // exactly.
         if combined_mle_values.len() != num_constraints {
             return Err(IdealCheckError::ClaimCountMismatch {
                 expected: num_constraints,
@@ -425,8 +426,9 @@ where
 
         let ideal_collector = collect_ideals::<U>(num_constraints);
 
-        // Only check non-trivial ideals. An assert_zero value is its constraint's residue, which
-        // the verifier checks at the projecting element.
+        // Only check non-trivial ideals. An assert_zero value is its
+        // constraint's residue, which the verifier checks at the projecting
+        // element.
         let (non_trivial_ideals, non_trivial_values): (Vec<_>, Vec<_>) = ideal_collector
             .ideals
             .iter()
@@ -478,8 +480,8 @@ mod tests {
     use super::*;
 
     // TODO(Ilia): These tests are absolute joke.
-    //             Once we have time we need to create a comprehensive test suite
-    //             akin to the one we have for the PCS or the sumcheck.
+    //             Once we have time we need to create a comprehensive test
+    // suite             akin to the one we have for the PCS or the sumcheck.
 
     fn test_successful_verification_linear<
         U,

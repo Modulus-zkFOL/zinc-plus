@@ -27,8 +27,7 @@ pub mod verifier;
 /// have caught. Set by the prover, read by a tamper closure.
 #[cfg(test)]
 pub(crate) mod test_capture {
-    use std::any::Any;
-    use std::cell::RefCell;
+    use std::{any::Any, cell::RefCell};
 
     thread_local! {
         pub static INT_REDUCER_GAMMAS: RefCell<Option<Box<dyn Any>>> = const { RefCell::new(None) };
@@ -522,11 +521,12 @@ pub trait ZincTypes<const DEGREE_PLUS_ONE: usize>: Clone + Debug {
 /// Type bundle for the **folded** Zinc+ PIOP (1× fold, 2× column splitting).
 ///
 /// The PIOP runs at trace degree `D` (so the trace and UAIR are unchanged
-/// from the unfolded path), but the binary commitment is over `BinaryPoly<HALF_D>`
-/// — each `BinaryPoly<D>` witness column is split into two `BinaryPoly<HALF_D>`
-/// halves before commit. This decouples the trace's `BinaryPoly<D>` from the
-/// PCS's `BinaryPoly<HALF_D>`, which `ZincTypes<D>` would otherwise force to
-/// be the same (`BinaryZt::Eval = BinaryPoly<DEGREE_PLUS_ONE>`).
+/// from the unfolded path), but the binary commitment is over
+/// `BinaryPoly<HALF_D>` — each `BinaryPoly<D>` witness column is split into two
+/// `BinaryPoly<HALF_D>` halves before commit. This decouples the trace's
+/// `BinaryPoly<D>` from the PCS's `BinaryPoly<HALF_D>`, which `ZincTypes<D>`
+/// would otherwise force to be the same (`BinaryZt::Eval =
+/// BinaryPoly<DEGREE_PLUS_ONE>`).
 ///
 /// Arbitrary and integer commitments are unchanged.
 pub trait FoldedZincTypes<const D: usize, const HALF_D: usize>: Clone + Debug {
@@ -859,7 +859,10 @@ pub fn compute_lifted_evals_capped<F: PrimeField, const D: usize>(
     // can (a) skip entries that are identically zero, and (b) walk only
     // the SET bits via `trailing_zeros` + Brian Kernighan's clear-lowest
     // instead of branching on every slot.
-    debug_assert!(D <= 64, "compute_lifted_evals: bitmask packing assumes D <= 64");
+    debug_assert!(
+        D <= 64,
+        "compute_lifted_evals: bitmask packing assumes D <= 64"
+    );
     let mut result: Vec<DynamicPolynomialF<F>> = cfg_iter!(trace_bin_poly)
         .map(|col| {
             let mut coeffs = vec![zero.clone(); D];
@@ -953,8 +956,7 @@ pub fn compute_int_fold_lifted_evals<F, const H: usize, const HALF_H: usize>(
     field_cfg: &F::Config,
 ) -> Vec<DynamicPolynomialF<F>>
 where
-    F: PrimeField
-        + for<'a> FromWithConfig<&'a crypto_primitives::crypto_bigint_int::Int<HALF_H>>,
+    F: PrimeField + for<'a> FromWithConfig<&'a crypto_primitives::crypto_bigint_int::Int<HALF_H>>,
 {
     use crypto_primitives::crypto_bigint_int::Int;
     assert!(HALF_H >= 2);
@@ -1001,13 +1003,12 @@ where
 ///
 /// Two fast-paths shave most of the per-cell cost on traces with
 /// many small/zero int values (SHA carries):
-/// 1. **Zero-quarter skip**: if `words[i] == 0` (and `q_3` is zero),
-///    skip the `F::from_with_cfg + mul + add` for that quarter entirely.
-///    For typical SHA carry columns where `|v| < 2^64`, this elides
-///    3 of 4 monty-muls per row.
-/// 2. **u64 fast-lift**: lift `q_0..q_2` via `F::from_with_cfg(u64)`
-///    rather than building an `Int<Q>` and going through the signed
-///    `Int → F` path (which calls `is_negative`, `abs`, and `resize`).
+/// 1. **Zero-quarter skip**: if `words[i] == 0` (and `q_3` is zero), skip the
+///    `F::from_with_cfg + mul + add` for that quarter entirely. For typical SHA
+///    carry columns where `|v| < 2^64`, this elides 3 of 4 monty-muls per row.
+/// 2. **u64 fast-lift**: lift `q_0..q_2` via `F::from_with_cfg(u64)` rather
+///    than building an `Int<Q>` and going through the signed `Int → F` path
+///    (which calls `is_negative`, `abs`, and `resize`).
 #[allow(clippy::arithmetic_side_effects)]
 pub fn compute_int_fold_4x_lifted_evals<F, const H: usize, const Q: usize>(
     point: &[F],
@@ -1059,8 +1060,9 @@ where
                     }
                 } else {
                     // q_0..q_2: unsigned (Q−1)-word chunks, zero-skipped.
-                    for (k, acc) in
-                        [&mut q0_eval, &mut q1_eval, &mut q2_eval].into_iter().enumerate()
+                    for (k, acc) in [&mut q0_eval, &mut q1_eval, &mut q2_eval]
+                        .into_iter()
+                        .enumerate()
                     {
                         let chunk = &words[k * w..(k + 1) * w];
                         if chunk.iter().any(|&x| x != 0) {
@@ -1111,12 +1113,11 @@ where
 mod tests {
     use super::*;
     use crypto_bigint::U64;
-    use crypto_primitives::FromPrimitiveWithConfig;
-    use num_traits::Zero;
-    use zinc_utils::{inner_transparent_field::InnerTransparentField, mul_by_scalar::MulByScalar};
     use crypto_primitives::{
-        Field, crypto_bigint_int::Int, crypto_bigint_monty::MontyField, crypto_bigint_uint::Uint,
+        Field, FromPrimitiveWithConfig, crypto_bigint_int::Int, crypto_bigint_monty::MontyField,
+        crypto_bigint_uint::Uint,
     };
+    use num_traits::Zero;
     use rand::rng;
     use zinc_piop::{
         combined_poly_resolver::CombinedPolyResolverError, multipoint_eval::MultipointEvalError,
@@ -1124,22 +1125,19 @@ mod tests {
     use zinc_poly::univariate::{binary::BinaryPolyInnerProduct, dense::DensePolyInnerProduct};
     use zinc_primality::MillerRabin;
     use zinc_test_uair::{
-        BigLinearUair, BigLinearUairWithPublicInput, BinLookup16MultiGroupUair,
-        BinLookup16NoLookupUair, BinLookup16Uair, BinaryDecompositionUair,
-        BROADCAST_OK, BROADCAST_VARYING, BROADCAST_WRONG, BroadcastTieUair, DECL_NONE, DECL_PINS,
-        DECL_PINS_LOOKUPS, DECL_PINS_SHORT, DECL_PINS_WRONG, PINNED_FREE, PINNED_SOLVED,
-        PINNED_TAMPERED, SudokuPinnedUair,
-        IntPrescribedLookupUair, IntWordLookupUair, PRESCRIBED_OUTSIDE, PRESCRIBED_PERMUTATION,
-        PRESCRIBED_REPEAT, PRESCRIBED_SHORT, SUDOKU_DUPLICATE, SUDOKU_SLID, SUDOKU_SOLVED,
-        SUDOKU_SWAPPED, SUDOKU_UNSELECTED, SudokuSelectedUair, sudoku_selections,
-        RANGED_BOTH, RANGED_COLS, RANGED_DUPLICATE, RANGED_GRID_ONLY, RANGED_OVER_WIDTH,
-        RANGED_SOLVED,
-        SUDOKU_COLS, SudokuRangedUair,
-        IntLookup16OutOfRangeUair, IntLookup16Uair, MixedBinIntLookupUair,
-        BitOpRotUair, BrokenPointerHopUair, EC_FP_INT_LIMBS, GenerateRandomTrace,
-        POINTER_HOP_NUM_VARS, PointerHopUair, Sha256CompressionSliceUair, Sha256Ideal,
-        ShaEcdsaUair, TestUairMixedDegrees, TestUairMixedShifts, TestUairNoMultiplication,
-        TestUairSimpleMultiplication,
+        BROADCAST_OK, BROADCAST_VARYING, BROADCAST_WRONG, BigLinearUair,
+        BigLinearUairWithPublicInput, BinLookup16MultiGroupUair, BinLookup16NoLookupUair,
+        BinLookup16Uair, BinaryDecompositionUair, BitOpRotUair, BroadcastTieUair,
+        BrokenPointerHopUair, DECL_NONE, DECL_PINS, DECL_PINS_LOOKUPS, DECL_PINS_SHORT,
+        DECL_PINS_WRONG, EC_FP_INT_LIMBS, GenerateRandomTrace, IntLookup16OutOfRangeUair,
+        IntLookup16Uair, IntPrescribedLookupUair, IntWordLookupUair, MixedBinIntLookupUair,
+        PINNED_FREE, PINNED_SOLVED, PINNED_TAMPERED, POINTER_HOP_NUM_VARS, PRESCRIBED_OUTSIDE,
+        PRESCRIBED_PERMUTATION, PRESCRIBED_REPEAT, PRESCRIBED_SHORT, PointerHopUair, RANGED_BOTH,
+        RANGED_COLS, RANGED_DUPLICATE, RANGED_GRID_ONLY, RANGED_OVER_WIDTH, RANGED_SOLVED,
+        SUDOKU_COLS, SUDOKU_DUPLICATE, SUDOKU_SLID, SUDOKU_SOLVED, SUDOKU_SWAPPED,
+        SUDOKU_UNSELECTED, Sha256CompressionSliceUair, Sha256Ideal, ShaEcdsaUair, SudokuPinnedUair,
+        SudokuRangedUair, SudokuSelectedUair, TestUairMixedDegrees, TestUairMixedShifts,
+        TestUairNoMultiplication, TestUairSimpleMultiplication, sudoku_selections,
     };
     use zinc_uair::{
         LookupTableType,
@@ -1151,6 +1149,8 @@ mod tests {
         field::runtime_monty::Fp,
         from_ref::FromRef,
         inner_product::{MBSInnerProduct, ScalarProduct},
+        inner_transparent_field::InnerTransparentField,
+        mul_by_scalar::MulByScalar,
         projectable_to_field::ProjectableToField,
     };
     use zip_plus::{
@@ -1194,9 +1194,10 @@ mod tests {
         zip_plus::pcs::structs::num_column_openings(REP, crate::SECURITY_BITS);
 
     // Value-sized field with the modulus installed once into `ProofSlot`
-    // (drop-in for `MontyField<FIELD_LIMBS>`; see utils/src/field/runtime_monty.rs).
-    // `F::make_cfg` (called via `secp256k1_field_cfg`) installs the slot before
-    // any field arithmetic runs.
+    // (drop-in for `MontyField<FIELD_LIMBS>`; see
+    // utils/src/field/runtime_monty.rs). `F::make_cfg` (called via
+    // `secp256k1_field_cfg`) installs the slot before any field arithmetic
+    // runs.
     zinc_utils::define_modulus!(ProofSlot, FIELD_LIMBS);
     type F = Fp<ProofSlot, FIELD_LIMBS>;
 
@@ -1500,7 +1501,13 @@ mod tests {
         <F as Field>::Inner: FromRef<Zt::Fmod>,
         <F as Field>::Modulus: FromRef<Zt::Fmod>,
     {
-        do_test_with_field::<Zt, U, F>(num_vars, linear_codes, project_ideal, tamper, check_verification)
+        do_test_with_field::<Zt, U, F>(
+            num_vars,
+            linear_codes,
+            project_ideal,
+            tamper,
+            check_verification,
+        )
     }
 
     /// `do_test` generic over the projecting field `Fq` (so a bundle whose
@@ -1716,7 +1723,9 @@ mod tests {
             |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
             |proof| {
                 let bar_u = &mut proof.pq_int_lifted_at_r_a[0];
-                bar_u.coeffs.push(bar_u.coeffs[0].clone() - bar_u.coeffs[0].clone());
+                bar_u
+                    .coeffs
+                    .push(bar_u.coeffs[0].clone() - bar_u.coeffs[0].clone());
             },
             |res| assert!(matches!(res, Err(ProtocolError::PointerQueryLiftedShape))),
         );
@@ -1899,7 +1908,10 @@ mod tests {
             false,
             CHECKED,
         >(&pp, &trace, num_vars, project_scalar_fn);
-        assert!(res.is_err(), "a cell outside the prescribed table must not prove");
+        assert!(
+            res.is_err(),
+            "a cell outside the prescribed table must not prove"
+        );
     }
 
     /// End-to-end test of the selected lookup: a solved 9x9 sudoku
@@ -2181,17 +2193,15 @@ mod tests {
         .expect("Prover failed");
 
         let public_trace = trace.public(&Checked::signature());
-        let res = ZincPlusPiop::<TestZincTypesIprs, Checked, F, DEGREE_PLUS_ONE>::verify::<
-            _,
-            CHECKED,
-        >(
-            &pp,
-            proof,
-            &public_trace,
-            num_vars,
-            project_scalar_fn,
-            |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
-        );
+        let res =
+            ZincPlusPiop::<TestZincTypesIprs, Checked, F, DEGREE_PLUS_ONE>::verify::<_, CHECKED>(
+                &pp,
+                proof,
+                &public_trace,
+                num_vars,
+                project_scalar_fn,
+                |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
+            );
         assert!(
             matches!(
                 res,
@@ -2460,7 +2470,9 @@ mod tests {
                 assert!(
                     matches!(
                         res,
-                        Err(ProtocolError::Lookup(LookupError::GroupCountMismatch { .. }))
+                        Err(ProtocolError::Lookup(
+                            LookupError::GroupCountMismatch { .. }
+                        ))
                     ),
                     "a proof carrying one of two declared groups must not verify, got {res:?}"
                 );
@@ -2491,7 +2503,9 @@ mod tests {
                 assert!(
                     matches!(
                         res,
-                        Err(ProtocolError::Lookup(LookupError::UndeclaredGroup { index: 0 }))
+                        Err(ProtocolError::Lookup(LookupError::UndeclaredGroup {
+                            index: 0
+                        }))
                     ),
                     "swapped groups must not verify, got {res:?}"
                 );
@@ -2671,7 +2685,8 @@ mod tests {
     /// fixed, so the last Δ is the second group and nothing else, and
     /// `zip` -- where every Zip+ opening lives -- says what the group
     /// costs in openings as against in GKR payload. Run:
-    ///   cargo test -p zinc-protocol --release -- --ignored --nocapture bench_two_groups
+    ///   cargo test -p zinc-protocol --release -- --ignored --nocapture
+    /// bench_two_groups
     #[test]
     #[ignore]
     fn bench_two_groups() {
@@ -2681,7 +2696,11 @@ mod tests {
                 let mut rng = rng();
                 let pp = setup_pp::<TestZincTypesIprs>(
                     num_vars,
-                    (make_iprs(num_vars), make_iprs(num_vars), make_iprs(num_vars)),
+                    (
+                        make_iprs(num_vars),
+                        make_iprs(num_vars),
+                        make_iprs(num_vars),
+                    ),
                 );
                 let trace =
                     <$U as GenerateRandomTrace<32>>::generate_random_trace(num_vars, &mut rng);
@@ -2710,14 +2729,14 @@ mod tests {
                     let proof = proof_keep.clone().expect("proof");
                     let t = std::time::Instant::now();
                     ZincPlusPiop::<TestZincTypesIprs, $U, F, DEGREE_PLUS_ONE>::verify::<_, CHECKED>(
-                        &pp,
-                        proof,
-                        &public_trace,
-                        num_vars,
-                        project_scalar_fn,
-                        |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
-                    )
-                    .expect("verify");
+                                    &pp,
+                                    proof,
+                                    &public_trace,
+                                    num_vars,
+                                    project_scalar_fn,
+                                    |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
+                                )
+                                .expect("verify");
                     best_verify = best_verify.min(t.elapsed().as_secs_f64() * 1e3);
                 }
                 (best_prove, best_verify, proof_bytes, zip_bytes)
@@ -2754,7 +2773,8 @@ mod tests {
     /// Opt-in measurement of what a point tie costs: the same nine
     /// columns with no ties, with seventeen pins, and with the pins
     /// beside the twenty-seven selections. Run with:
-    ///   cargo test -p zinc-protocol --release -- --ignored --nocapture bench_point_ties
+    ///   cargo test -p zinc-protocol --release -- --ignored --nocapture
+    /// bench_point_ties
     #[test]
     #[ignore]
     fn bench_point_ties() {
@@ -2764,7 +2784,11 @@ mod tests {
                 let mut rng = rng();
                 let pp = setup_pp::<TestZincTypesIprs>(
                     num_vars,
-                    (make_iprs(num_vars), make_iprs(num_vars), make_iprs(num_vars)),
+                    (
+                        make_iprs(num_vars),
+                        make_iprs(num_vars),
+                        make_iprs(num_vars),
+                    ),
                 );
                 let trace =
                     <$U as GenerateRandomTrace<32>>::generate_random_trace(num_vars, &mut rng);
@@ -2791,14 +2815,14 @@ mod tests {
                     let proof = proof_keep.clone().expect("proof");
                     let t = std::time::Instant::now();
                     ZincPlusPiop::<TestZincTypesIprs, $U, F, DEGREE_PLUS_ONE>::verify::<_, CHECKED>(
-                        &pp,
-                        proof,
-                        &public_trace,
-                        num_vars,
-                        project_scalar_fn,
-                        |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
-                    )
-                    .expect("verify");
+                                    &pp,
+                                    proof,
+                                    &public_trace,
+                                    num_vars,
+                                    project_scalar_fn,
+                                    |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
+                                )
+                                .expect("verify");
                     best_verify = best_verify.min(t.elapsed().as_secs_f64() * 1e3);
                 }
                 (best_prove, best_verify, proof_bytes)
@@ -2807,8 +2831,7 @@ mod tests {
 
         println!("\n== point ties on a 9-column grid (IPRS, CHECKED, min of reps) ==");
         for &nv in &[4usize, 6, 8] {
-            let (cp, cv, cb) =
-                time_uair!(SudokuPinnedUair<ZtInt, PINNED_SOLVED, DECL_NONE>, nv, 6);
+            let (cp, cv, cb) = time_uair!(SudokuPinnedUair<ZtInt, PINNED_SOLVED, DECL_NONE>, nv, 6);
             let (pp_, pv, pb) =
                 time_uair!(SudokuPinnedUair<ZtInt, PINNED_SOLVED, DECL_PINS>, nv, 6);
             let (bp, bv, bb) = time_uair!(BroadcastTieUair<ZtInt, BROADCAST_OK>, nv, 6);
@@ -2858,7 +2881,9 @@ mod tests {
                 assert!(
                     matches!(
                         res,
-                        Err(ProtocolError::Lookup(LookupError::GroupCountMismatch { .. }))
+                        Err(ProtocolError::Lookup(
+                            LookupError::GroupCountMismatch { .. }
+                        ))
                     ),
                     "a proof omitting the declared lookup group must not verify"
                 );
@@ -2882,8 +2907,10 @@ mod tests {
             ),
             |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
             |proof| {
-                proof.lookup_proof.group_meta[0].table_type =
-                    LookupTableType::Word { width: 20, chunk_width: None };
+                proof.lookup_proof.group_meta[0].table_type = LookupTableType::Word {
+                    width: 20,
+                    chunk_width: None,
+                };
             },
             |res| {
                 assert!(
@@ -2933,7 +2960,10 @@ mod tests {
             |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
         );
         assert!(
-            matches!(res, Err(ProtocolError::Lookup(LookupError::UndeclaredGroup { .. }))),
+            matches!(
+                res,
+                Err(ProtocolError::Lookup(LookupError::UndeclaredGroup { .. }))
+            ),
             "a proof of the wider table must not verify against the narrower declaration"
         );
     }
@@ -2957,7 +2987,10 @@ mod tests {
                 *c = c.clone() + c.clone();
             },
             |res| {
-                assert!(res.is_err(), "verifier must reject a tampered lookup chunk lift");
+                assert!(
+                    res.is_err(),
+                    "verifier must reject a tampered lookup chunk lift"
+                );
             },
         );
     }
@@ -3019,7 +3052,11 @@ mod tests {
             |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
             |proof| {
                 let g = &mut proof.lookup_proof.groups[0];
-                let e = g.chunk_lifts[0][1].coeffs.first().cloned().unwrap_or_else(F::zero);
+                let e = g.chunk_lifts[0][1]
+                    .coeffs
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(F::zero);
                 g.chunk_lifts[0][1] = DynamicPolynomialF::new_trimmed(vec![e + F::one()]);
                 g.int_evals_at_r_inner[1] = g.int_evals_at_r_inner[1] + F::one();
             },
@@ -3056,12 +3093,17 @@ mod tests {
         );
         let mut rng = rng();
         let trace = IntLookup16OutOfRangeUair::<ZtInt>::generate_random_trace(num_vars, &mut rng);
-        let res = ZincPlusPiop::<TestZincTypesIprs, IntLookup16OutOfRangeUair<ZtInt>, F, DEGREE_PLUS_ONE>::prove::<
-            false,
-            CHECKED,
-        >(&pp, &trace, num_vars, project_scalar_fn);
+        let res = ZincPlusPiop::<
+            TestZincTypesIprs,
+            IntLookup16OutOfRangeUair<ZtInt>,
+            F,
+            DEGREE_PLUS_ONE,
+        >::prove::<false, CHECKED>(&pp, &trace, num_vars, project_scalar_fn);
         assert!(
-            matches!(res, Err(ProtocolError::Lookup(LookupError::WitnessNotInTable))),
+            matches!(
+                res,
+                Err(ProtocolError::Lookup(LookupError::WitnessNotInTable))
+            ),
             "an out-of-range int cell must make the prover fail with WitnessNotInTable, got {res:?}"
         );
     }
@@ -3071,7 +3113,8 @@ mod tests {
     /// vs the no-lookup control with the identical 16-column layout.
     /// Reports prove/verify wall-time (min of reps) and serialized proof
     /// size. Run with:
-    ///   cargo test -p zinc-protocol --release -- --ignored --nocapture bench_bin_lookup16_ab
+    ///   cargo test -p zinc-protocol --release -- --ignored --nocapture
+    /// bench_bin_lookup16_ab
     #[test]
     #[ignore]
     fn bench_bin_lookup16_ab() {
@@ -3081,7 +3124,11 @@ mod tests {
                 let mut rng = rng();
                 let pp = setup_pp::<TestZincTypesIprs>(
                     num_vars,
-                    (make_iprs(num_vars), make_iprs(num_vars), make_iprs(num_vars)),
+                    (
+                        make_iprs(num_vars),
+                        make_iprs(num_vars),
+                        make_iprs(num_vars),
+                    ),
                 );
                 let trace =
                     <$U as GenerateRandomTrace<32>>::generate_random_trace(num_vars, &mut rng);
@@ -3108,14 +3155,14 @@ mod tests {
                     let proof = proof_keep.clone().expect("proof");
                     let t = std::time::Instant::now();
                     ZincPlusPiop::<TestZincTypesIprs, $U, F, DEGREE_PLUS_ONE>::verify::<_, CHECKED>(
-                        &pp,
-                        proof,
-                        &public_trace,
-                        num_vars,
-                        project_scalar_fn,
-                        |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
-                    )
-                    .expect("verify");
+                                    &pp,
+                                    proof,
+                                    &public_trace,
+                                    num_vars,
+                                    project_scalar_fn,
+                                    |_ideal, _field_cfg| IdealOrZero::<DegreeOneIdeal<F>>::zero(),
+                                )
+                                .expect("verify");
                     best_verify = best_verify.min(t.elapsed().as_secs_f64() * 1e3);
                 }
                 (best_prove, best_verify, proof_bytes)
@@ -3436,7 +3483,8 @@ mod tests {
             default_project_ideal!(),
             |proof| {
                 let lift = proof.witness_lifted_evals.last_mut().unwrap();
-                lift.coeffs.push(lift.coeffs[0].clone() - lift.coeffs[0].clone());
+                lift.coeffs
+                    .push(lift.coeffs[0].clone() - lift.coeffs[0].clone());
             },
             |res| assert!(matches!(res, Err(ProtocolError::LiftedEvalDegree { .. }))),
         );
@@ -3454,7 +3502,11 @@ mod tests {
         let mut rng = rng();
         let pp = setup_pp::<Zt>(
             num_vars,
-            (make_iprs(num_vars), make_iprs(num_vars), make_iprs(num_vars)),
+            (
+                make_iprs(num_vars),
+                make_iprs(num_vars),
+                make_iprs(num_vars),
+            ),
         );
         let honest = U::generate_random_trace(num_vars, &mut rng);
         let mut int_cols: Vec<DenseMultilinearExtension<ZtInt>> = honest.int.to_vec();
@@ -3487,10 +3539,16 @@ mod tests {
         let zero = F::zero_with_cfg(&cfg);
         let int_start = lifted.lifted_evals.len() - int_cols.len();
         for (j, col) in int_cols.iter().enumerate() {
-            let committed_eval = col.evaluations.iter().zip(&eq).fold(zero.clone(), |acc, (v, e)| {
-                acc + F::from_with_cfg(v, &cfg) * e.clone()
-            });
-            let honest_eval = lifted.lifted_evals[int_start + j].evaluate_at_point(&a).unwrap();
+            let committed_eval = col
+                .evaluations
+                .iter()
+                .zip(&eq)
+                .fold(zero.clone(), |acc, (v, e)| {
+                    acc + F::from_with_cfg(v, &cfg) * e.clone()
+                });
+            let honest_eval = lifted.lifted_evals[int_start + j]
+                .evaluate_at_point(&a)
+                .unwrap();
             let shift = (honest_eval - committed_eval.clone()) * a.inv().unwrap();
             lifted.lifted_evals[int_start + j] =
                 DynamicPolynomialF::new(vec![committed_eval, shift]);
@@ -3504,7 +3562,11 @@ mod tests {
         }
         base.trace = &committed;
         lifted.base = base;
-        let proof = lifted.step7_pcs_open::<CHECKED>().unwrap().finish().unwrap();
+        let proof = lifted
+            .step7_pcs_open::<CHECKED>()
+            .unwrap()
+            .finish()
+            .unwrap();
         let res = Piop::verify::<_, CHECKED>(
             &pp,
             proof,
@@ -3513,7 +3575,10 @@ mod tests {
             project_scalar_fn,
             default_project_ideal!(),
         );
-        assert!(matches!(res, Err(ProtocolError::LiftedEvalDegree { .. })), "{res:?}");
+        assert!(
+            matches!(res, Err(ProtocolError::LiftedEvalDegree { .. })),
+            "{res:?}"
+        );
     }
 
     #[test]
@@ -3528,7 +3593,12 @@ mod tests {
             ),
             default_project_ideal!(),
             |proof| proof.commitments.2.batch_size = 0,
-            |res| assert!(matches!(res, Err(ProtocolError::CommitmentBatchSize { .. }))),
+            |res| {
+                assert!(matches!(
+                    res,
+                    Err(ProtocolError::CommitmentBatchSize { .. })
+                ))
+            },
         );
     }
 
@@ -3599,9 +3669,7 @@ mod tests {
             |res| {
                 assert!(matches!(
                     res.unwrap_err(),
-                    ProtocolError::Resolver(
-                        CombinedPolyResolverError::WrongSumcheckSum { .. }
-                    )
+                    ProtocolError::Resolver(CombinedPolyResolverError::WrongSumcheckSum { .. })
                 ));
             },
         );
@@ -3716,15 +3784,14 @@ mod tests {
     // SHA-ECDSA E2E + tampering tests for the new Step 4.5 layer.
     //
     // These pin the post-Commit-D behaviour:
-    //   * lifted_evals_at_rstar up-half tamper rejected
-    //     with `LiftedAtRStarUpMismatch`.
-    //   * lifted_evals_at_rstar down-half tamper rejected
-    //     with `LiftedAtRStarDownMismatch`.
+    //   * lifted_evals_at_rstar up-half tamper rejected with
+    //     `LiftedAtRStarUpMismatch`.
+    //   * lifted_evals_at_rstar down-half tamper rejected with
+    //     `LiftedAtRStarDownMismatch`.
     //   * SHA `W_W` source tamper rejected upstream of mp_eval (any
     //     `LiftedAtRStar*` variant).
-    //   * No-tamper proof-shape pin: `lifted_evals_at_rstar.len()`
-    //     and `bit_op_down_evals.len()` match the SHA-ECDSA
-    //     signature.
+    //   * No-tamper proof-shape pin: `lifted_evals_at_rstar.len()` and
+    //     `bit_op_down_evals.len()` match the SHA-ECDSA signature.
     //
 
     type ShaEcdsaInt = Int<EC_FP_INT_LIMBS>;
@@ -4054,10 +4121,7 @@ mod tests {
 
         tamper(&mut proof);
 
-        let verification_result = ZincPlusPiop::<Zt, U, F, DEGREE_PLUS_ONE>::verify::<
-            _,
-            CHECKED,
-        >(
+        let verification_result = ZincPlusPiop::<Zt, U, F, DEGREE_PLUS_ONE>::verify::<_, CHECKED>(
             &pp,
             proof,
             &public_trace,
@@ -4113,8 +4177,7 @@ mod tests {
     /// via `MultiZip3`. Prints the serialized proof size.
     #[test]
     fn test_e2e_sha_ecdsa_folded_4x_round_trip() {
-        use crate::prover::prove_folded_4x;
-        use crate::verifier::verify_folded_4x;
+        use crate::{prover::prove_folded_4x, verifier::verify_folded_4x};
 
         type ZtF = TestShaEcdsaFolded4xZincTypes;
         type U = ShaEcdsaUair<ShaEcdsaInt>;
@@ -4148,9 +4211,7 @@ mod tests {
             serialized_len.div_ceil(1024),
         );
         let mut transcript = transcript.into_verification_transcript();
-        let proof_2 = transcript
-            .read()
-            .expect("Failed to deserialize proof");
+        let proof_2 = transcript.read().expect("Failed to deserialize proof");
         assert_eq!(proof, proof_2);
 
         verify_folded_4x::<
@@ -4286,9 +4347,9 @@ mod tests {
     //
 
     /// Half-degree binary Zip+ types for the split commitment side of the
-    /// folded path. Mirrors [`BinPolyZipTypes`] but with `Eval = BinaryPoly<16>`
-    /// and `Cw` over `DensePolynomial<i64, 16>`, so the PCS commits the
-    /// post-split BinaryPoly<16> witnesses.
+    /// folded path. Mirrors [`BinPolyZipTypes`] but with `Eval =
+    /// BinaryPoly<16>` and `Cw` over `DensePolynomial<i64, 16>`, so the PCS
+    /// commits the post-split BinaryPoly<16> witnesses.
     const HALF_DEGREE_PLUS_ONE: usize = 16;
 
     #[derive(Debug, Clone)]
@@ -4372,7 +4433,7 @@ mod tests {
                 HALF_DEGREE_PLUS_ONE,
             >>::IntLc,
         >,
-    ) {
+    ){
         let split_size = 1 << (num_vars + 1);
         let normal_size = 1 << num_vars;
         (
@@ -4397,8 +4458,7 @@ mod tests {
     /// the extended point `(r_0 ‖ γ)`.
     #[test]
     fn test_e2e_folded_binary_decomposition() {
-        use crate::prover::prove_folded;
-        use crate::verifier::verify_folded;
+        use crate::{prover::prove_folded, verifier::verify_folded};
 
         let num_vars = 8;
         let mut rng = rng();
@@ -4469,5 +4529,4 @@ mod tests {
         >;
         type ArrCombRDotChal = MBSInnerProduct;
     }
-
 }

@@ -47,7 +47,9 @@ pub enum LookupTableType {
     /// Each pair of selections holds one multiset: the second is a
     /// permutation of the first. Nothing is prescribed, so the cells stay
     /// private; the claim is only that the two agree.
-    Permuted { pairs: Vec<(Vec<(u32, u32)>, Vec<(u32, u32)>)> },
+    Permuted {
+        pairs: Vec<(Vec<(u32, u32)>, Vec<(u32, u32)>)>,
+    },
 }
 
 impl LookupTableType {
@@ -90,7 +92,8 @@ pub struct LookupColumnSpec {
 //   [discriminant: u8] [count: u32] [values: count × u64]
 //   [selections: u32] [per selection: [len: u32] [len × (u32, u32)]]
 // A permuted table names two selections a pair, and no values.
-//   [discriminant: u8] [pairs: u32] [per pair: two of [len: u32] [len × (u32, u32)]]
+//   [discriminant: u8] [pairs: u32] [per pair: two of [len: u32] [len × (u32,
+// u32)]]
 // ---------------------------------------------------------------------------
 
 const WIDTH_INDEXED_BYTES: usize = 1 + 4 + 1 + 4;
@@ -117,10 +120,7 @@ fn read_u32(bytes: &[u8]) -> (usize, &[u8]) {
 /// Write a `u32` at the front, returning the rest.
 fn write_u32(buf: &mut [u8], value: usize) -> &mut [u8] {
     let (head, rest) = buf.split_at_mut(u32::NUM_BYTES);
-    u32::write_transcription_bytes_exact(
-        &u32::try_from(value).expect("count fits in u32"),
-        head,
-    );
+    u32::write_transcription_bytes_exact(&u32::try_from(value).expect("count fits in u32"), head);
     rest
 }
 
@@ -301,12 +301,13 @@ impl Transcribable for LookupTableType {
                     )
                 },
             ),
-            Self::Permuted { pairs } => pairs.iter().fold(
-                add!(1, u32::NUM_BYTES),
-                |total, (first, second)| {
-                    add!(total, add!(selection_bytes(first), selection_bytes(second)))
-                },
-            ),
+            Self::Permuted { pairs } => {
+                pairs
+                    .iter()
+                    .fold(add!(1, u32::NUM_BYTES), |total, (first, second)| {
+                        add!(total, add!(selection_bytes(first), selection_bytes(second)))
+                    })
+            }
             _ => WIDTH_INDEXED_BYTES,
         }
     }
@@ -322,11 +323,17 @@ mod tests {
     fn a_width_indexed_table_is_ten_bytes() {
         for (table, expected) in [
             (
-                LookupTableType::Word { width: 16, chunk_width: Some(8) },
+                LookupTableType::Word {
+                    width: 16,
+                    chunk_width: Some(8),
+                },
                 [1, 16, 0, 0, 0, 1, 8, 0, 0, 0],
             ),
             (
-                LookupTableType::BitPoly { width: 32, chunk_width: None },
+                LookupTableType::BitPoly {
+                    width: 32,
+                    chunk_width: None,
+                },
                 [0, 32, 0, 0, 0, 0, 0, 0, 0, 0],
             ),
         ] {
@@ -342,8 +349,14 @@ mod tests {
     #[test]
     fn a_prescribed_table_round_trips() {
         for table in [
-            LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 },
-            LookupTableType::Prescribed { values: vec![], pad: u64::MAX },
+            LookupTableType::Prescribed {
+                values: (1..=9).collect(),
+                pad: 0,
+            },
+            LookupTableType::Prescribed {
+                values: vec![],
+                pad: u64::MAX,
+            },
         ] {
             let mut buf = vec![0u8; add!(LookupTableType::LENGTH_NUM_BYTES, table.get_num_bytes())];
             table.write_transcription_bytes_subset(&mut buf);
@@ -366,7 +379,10 @@ mod tests {
                     (0..9).map(|r| (r, 0u32)).collect(),
                 ],
             },
-            LookupTableType::Selected { values: vec![], selections: vec![] },
+            LookupTableType::Selected {
+                values: vec![],
+                selections: vec![],
+            },
         ] {
             let mut buf = vec![0u8; add!(LookupTableType::LENGTH_NUM_BYTES, table.get_num_bytes())];
             table.write_transcription_bytes_subset(&mut buf);
@@ -383,7 +399,10 @@ mod tests {
         for table in [
             LookupTableType::Permuted {
                 pairs: vec![
-                    ((0..3).map(|p| (0u32, p)).collect(), (0..3).map(|p| (1u32, p)).collect()),
+                    (
+                        (0..3).map(|p| (0u32, p)).collect(),
+                        (0..3).map(|p| (1u32, p)).collect(),
+                    ),
                     (vec![(2, 0)], vec![(2, 1)]),
                 ],
             },
@@ -408,7 +427,11 @@ mod tests {
         };
         assert_eq!(selected.num_claims(9), 27);
         assert_eq!(
-            LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 }.num_claims(9),
+            LookupTableType::Prescribed {
+                values: (1..=9).collect(),
+                pad: 0
+            }
+            .num_claims(9),
             9
         );
     }

@@ -6,23 +6,25 @@ use crypto_primitives::{
 use num_traits::Zero;
 use std::io::Cursor;
 use zinc_piop::{
-    pointer_query::{PointerQueryPoints, PointerQueryProof, verify_pointer_queries},
     bin_multipoint_reducer::{
         BinClaim as ReducerBinClaim, BinMultipointReducer, Proof as BinReducerProof,
     },
     combined_poly_resolver::{self, CombinedPolyResolver},
     ideal_check::{self, IdealCheckProtocol},
-    lookup::booleanity::{
-        compute_bit_slices_flat, compute_virtual_binary_poly_closing_overrides,
-        compute_virtual_closing_overrides, finalize_booleanity_verifier,
-        prepare_booleanity_verifier, verify_bit_decomposition_consistency,
-    },
     int_multipoint_reducer::{IntClaim as ReducerIntClaim, IntMultipointReducer},
-    lookup::gkr_logup::{
-        GkrLogupGroupSubclaim, GkrLogupLookupProof, lift_scalar, verify_group, verify_group_int,
+    lookup::{
+        booleanity::{
+            compute_bit_slices_flat, compute_virtual_binary_poly_closing_overrides,
+            compute_virtual_closing_overrides, finalize_booleanity_verifier,
+            prepare_booleanity_verifier, verify_bit_decomposition_consistency,
+        },
+        gkr_logup::{
+            GkrLogupGroupSubclaim, GkrLogupLookupProof, lift_scalar, verify_group, verify_group_int,
+        },
+        group_lookup_specs,
     },
-    lookup::group_lookup_specs,
     multipoint_eval::{self, MultipointEval},
+    pointer_query::{PointerQueryPoints, PointerQueryProof, verify_pointer_queries},
     projections::{
         ProjectedTrace, ScalarMap, project_scalars, project_scalars_to_field,
         project_trace_coeffs_row_major,
@@ -44,8 +46,8 @@ use zinc_uair::{
     ideal_collector::{IdealOrZero, collect_ideals},
 };
 use zinc_utils::{
-    add, sub, cfg_join, from_ref::FromRef, inner_transparent_field::InnerTransparentField,
-    mul_by_scalar::MulByScalar, projectable_to_field::ProjectableToField,
+    add, cfg_join, from_ref::FromRef, inner_transparent_field::InnerTransparentField,
+    mul_by_scalar::MulByScalar, projectable_to_field::ProjectableToField, sub,
 };
 use zip_plus::{
     pcs::structs::{ZipPlus, ZipPlusParams, ZipTypes},
@@ -350,7 +352,8 @@ where
             vp_int,
         };
 
-        // Step 7 skips a lane with an empty batch, so batch sizes must match the signature.
+        // Step 7 skips a lane with an empty batch, so batch sizes must match
+        // the signature.
         let witness = base.uair_signature.witness_cols();
         for (lane, (comm, expected)) in [
             (&proof.commitments.0, witness.num_binary_poly_cols()),
@@ -518,7 +521,8 @@ where
     }
 }
 
-/// Step 2 skips zero ideals, so each assert_zero claim must vanish at the projecting element.
+/// Step 2 skips zero ideals, so each assert_zero claim must vanish at the
+/// projecting element.
 fn check_assert_zero_claims<U, F, IdealOverF>(
     values: &[DynamicPolynomialF<F>],
     projecting_element_f: &F,
@@ -631,24 +635,19 @@ where
             .uair_signature
             .public_cols()
             .num_binary_poly_cols();
-        let num_total_bin =
-            self.base.uair_signature.total_cols().num_binary_poly_cols();
+        let num_total_bin = self.base.uair_signature.total_cols().num_binary_poly_cols();
         let bool_skip = self.base.uair_signature.booleanity_skip_indices();
         // Booleanity covers: witness binary_poly cols (minus
         // `booleanity_skip_indices`), packed virtual binary_poly cols,
         // declared int bit cols, and virtual booleanity linear-combo cols.
-        let num_int_bit_cols =
-            self.base.uair_signature.int_witness_bit_cols().len();
-        let num_virtual_cols =
-            self.base.uair_signature.virtual_booleanity_cols().len();
-        let num_virtual_bp_cols =
-            self.base.uair_signature.virtual_binary_poly_cols().len();
+        let num_int_bit_cols = self.base.uair_signature.int_witness_bit_cols().len();
+        let num_virtual_cols = self.base.uair_signature.virtual_booleanity_cols().len();
+        let num_virtual_bp_cols = self.base.uair_signature.virtual_binary_poly_cols().len();
         let num_bit_slices = ((num_total_bin - num_pub_bin) - bool_skip.len()) * D
             + num_virtual_bp_cols * D
             + num_int_bit_cols
             + num_virtual_cols;
-        let num_shifted_bit_slices =
-            self.base.uair_signature.shifted_bit_slice_specs().len() * D;
+        let num_shifted_bit_slices = self.base.uair_signature.shifted_bit_slice_specs().len() * D;
 
         let cpr_verifier_ancillary = CombinedPolyResolver::prepare_verifier::<U>(
             &mut self.base.pcs_transcript.fs_transcript,
@@ -666,8 +665,7 @@ where
         // 4b: Booleanity verifier prep — samples α_b, validates that the
         // booleanity group's claimed sum is zero (zerocheck).
         let bool_verifier_ancillary_opt = if num_bit_slices > 0 {
-            let bool_claimed_sum =
-                self.proof_combined_sumcheck.claimed_sums()[1].clone();
+            let bool_claimed_sum = self.proof_combined_sumcheck.claimed_sums()[1].clone();
             prepare_booleanity_verifier::<F>(
                 &mut self.base.pcs_transcript.fs_transcript,
                 bool_claimed_sum,
@@ -706,7 +704,11 @@ where
         // booleanity-bound MLE to the committed sources without a
         // separate equality check.
         let int_offset = self.base.uair_signature.total_cols().num_binary_poly_cols()
-            + self.base.uair_signature.total_cols().num_arbitrary_poly_cols();
+            + self
+                .base
+                .uair_signature
+                .total_cols()
+                .num_arbitrary_poly_cols();
         let num_pub_int = self.base.uair_signature.public_cols().num_int_cols();
         let num_wit_int = self.base.uair_signature.witness_cols().num_int_cols();
         let num_binary_bit_slices_for_overrides = (num_total_bin - num_pub_bin) * D;
@@ -716,21 +718,20 @@ where
         // Public binary_poly bit slice evals at the shared sumcheck
         // point — verifier computes locally from public_trace; reused
         // by both virtual-bool and virtual-binary-poly overrides.
-        let public_bit_slice_evals: Vec<F> = if !virtual_bp_specs.is_empty()
-            || !virtual_specs.is_empty()
-        {
-            let public_bit_slice_mles = compute_bit_slices_flat::<F, D>(
-                &self.base.public_trace.binary_poly,
-                &self.field_cfg,
-            );
-            public_bit_slice_mles
-                .into_iter()
-                .map(|mle| mle.evaluate_with_config(md_subclaims.point(), &self.field_cfg))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(ProtocolError::ShiftedBitSliceEval)?
-        } else {
-            Vec::new()
-        };
+        let public_bit_slice_evals: Vec<F> =
+            if !virtual_bp_specs.is_empty() || !virtual_specs.is_empty() {
+                let public_bit_slice_mles = compute_bit_slices_flat::<F, D>(
+                    &self.base.public_trace.binary_poly,
+                    &self.field_cfg,
+                );
+                public_bit_slice_mles
+                    .into_iter()
+                    .map(|mle| mle.evaluate_with_config(md_subclaims.point(), &self.field_cfg))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(ProtocolError::ShiftedBitSliceEval)?
+            } else {
+                Vec::new()
+            };
 
         // closing_overrides_tail layout (in trailing-position order):
         //   [virtual_binary_poly_per_bit (V_b * D),
@@ -759,9 +760,7 @@ where
         );
         if !virtual_specs.is_empty() {
             let int_witness_up_evals: Vec<F> = (0..num_wit_int)
-                .map(|i| {
-                    cpr_subclaim.up_evals[int_offset + num_pub_int + i].clone()
-                })
+                .map(|i| cpr_subclaim.up_evals[int_offset + num_pub_int + i].clone())
                 .collect();
             let virtual_overrides = compute_virtual_closing_overrides::<F, D>(
                 virtual_specs,
@@ -812,8 +811,7 @@ where
         // Shifted bit-slice consistency: tie each spec's emitted bit
         // slices to the corresponding `down_eval` (= parent col at
         // shifted point) via the same projection-element trick.
-        let shifted_down_indices =
-            self.base.uair_signature.shifted_bit_slice_down_indices();
+        let shifted_down_indices = self.base.uair_signature.shifted_bit_slice_down_indices();
         let shifted_parent_evals: Vec<F> = shifted_down_indices
             .iter()
             .map(|&i| cpr_subclaim.down_evals[i].clone())
@@ -861,15 +859,15 @@ where
     ///
     /// For each lookup group:
     ///   1. Calls `verify_group` to verify the GKR + leaf check via the
-    ///      polynomial-valued chunk lifts → returns a sub-claim
-    ///      `(r_inner, combined_polynomial)`.
+    ///      polynomial-valued chunk lifts → returns a sub-claim `(r_inner,
+    ///      combined_polynomial)`.
     ///   2. Absorbs the chunk lifts into the FS transcript (mirrors the
     ///      prover's step 4b).
     ///   3. Binds each parent column: checks the chunk-derived
     ///      `combined_polynomial[ell]` equals `bin_lifts_at_r_inner[wit_idx]`.
     ///      The `bin_lifts_at_r_inner` themselves — for both parent and
-    ///      non-parent witness bin cols — are bound to the bin commitment
-    ///      by the step-7 bin multi-point reducer's single Zip+ open at r*.
+    ///      non-parent witness bin cols — are bound to the bin commitment by
+    ///      the step-7 bin multi-point reducer's single Zip+ open at r*.
     ///
     /// The groups are first held against the UAIR's own `lookup_specs`:
     /// the same grouping the prover derives from them, column for column
@@ -880,9 +878,7 @@ where
     ///
     /// No-op when the UAIR declares no lookup.
     #[allow(clippy::too_many_arguments)]
-    pub fn step4b_lookup_verify<U: Uair>(
-        mut self,
-    ) -> Result<Self, ProtocolError<F, IdealOverF>> {
+    pub fn step4b_lookup_verify<U: Uair>(mut self) -> Result<Self, ProtocolError<F, IdealOverF>> {
         let declared = group_lookup_specs(self.base.uair_signature.lookup_specs());
         let got = self.proof_lookup_proof.groups.len();
         if got != declared.len() || self.proof_lookup_proof.group_meta.len() != declared.len() {
@@ -899,8 +895,10 @@ where
         let rows = u32::try_from(self.base.num_vars)
             .ok()
             .and_then(|num_vars| 1usize.checked_shl(num_vars));
-        for (index, (group, meta)) in
-            declared.iter().zip(self.proof_lookup_proof.group_meta.iter()).enumerate()
+        for (index, (group, meta)) in declared
+            .iter()
+            .zip(self.proof_lookup_proof.group_meta.iter())
+            .enumerate()
         {
             if group.table_type != meta.table_type
                 || group.column_indices != meta.parent_columns
@@ -917,9 +915,8 @@ where
             return Ok(self);
         }
 
-        let mut subclaims: Vec<GkrLogupGroupSubclaim<F>> = Vec::with_capacity(
-            self.proof_lookup_proof.groups.len(),
-        );
+        let mut subclaims: Vec<GkrLogupGroupSubclaim<F>> =
+            Vec::with_capacity(self.proof_lookup_proof.groups.len());
         let mut buf = vec![0u8; F::Inner::NUM_BYTES];
         for (group_proof, meta) in self
             .proof_lookup_proof
@@ -1039,7 +1036,8 @@ where
                 ));
             }
 
-            // Parent-column binding: combined_polynomial[ell] == bin_lifts[wit_idx].
+            // Parent-column binding: combined_polynomial[ell] ==
+            // bin_lifts[wit_idx].
             for (ell, &full_col_idx) in sub.parent_columns.iter().enumerate() {
                 if full_col_idx < num_pub_bin || full_col_idx >= num_total_bin {
                     return Err(ProtocolError::Lookup(
@@ -1067,9 +1065,7 @@ where
     /// and discharged against the int commitment in step 7. See
     /// `documentation/pointer-query-design.md`.
     #[allow(clippy::arithmetic_side_effects)]
-    pub fn step4c_pointer_query_verify(
-        mut self,
-    ) -> Result<Self, ProtocolError<F, IdealOverF>> {
+    pub fn step4c_pointer_query_verify(mut self) -> Result<Self, ProtocolError<F, IdealOverF>> {
         let specs = self.base.uair_signature.composed_read_specs().to_vec();
         if specs.is_empty() {
             return Ok(self);
@@ -1088,7 +1084,8 @@ where
             sig.public_cols().num_int_cols()
         );
         let num_wit_int = sig.witness_cols().num_int_cols();
-        // The int openings bind only the first coefficient of these lifts; reject longer ones.
+        // The int openings bind only the first coefficient of these lifts;
+        // reject longer ones.
         if self.proof_pq_int_lifted_at_r_a.len() != num_wit_int
             || self.proof_pq_int_lifted_at_r_b.len() != num_wit_int
             || self
@@ -1248,7 +1245,8 @@ where
         };
 
         let witness_lifted_evals = &self.proof_witness_lifted_evals;
-        // The PCS opening only binds DEGREE_BOUND + 1 coefficients of a lift; reject longer ones.
+        // The PCS opening only binds DEGREE_BOUND + 1 coefficients of a lift;
+        // reject longer ones.
         let degree_bound = |column: usize| match column {
             c if c < num_wit_bin => <Zt::BinaryZt as ZipTypes>::Comb::DEGREE_BOUND,
             c if c < add!(num_wit_bin, num_wit_arb) => {
@@ -1373,9 +1371,9 @@ where
     /// Step 7: PCS verification. The bin commitment verify path branches
     /// on G (the number of lookup groups):
     ///   - G = 0 → verify bin at r_0 only.
-    ///   - G ≥ 1 → the reducer folds every per-group r_inner claim plus the
-    ///     r_0 claim into ONE verify at a reduced point r* (subsumes the
-    ///     former G = 1 two-open path — cheaper on verify time + size).
+    ///   - G ≥ 1 → the reducer folds every per-group r_inner claim plus the r_0
+    ///     claim into ONE verify at a reduced point r* (subsumes the former G =
+    ///     1 two-open path — cheaper on verify time + size).
     /// The int commitment branches the same way on the number of lookup
     /// groups over integer columns: none and it is verified at r_0, one or
     /// more and the int reducer folds every group's r_inner claim plus
@@ -1491,7 +1489,8 @@ where
                         lifts: group_proof.bin_lifts_at_r_inner.clone(),
                     });
                 }
-                // Step-7 r_0 claim: (r_0, all_lifted_evals[num_pub_bin..num_total_bin]).
+                // Step-7 r_0 claim: (r_0,
+                // all_lifted_evals[num_pub_bin..num_total_bin]).
                 let r0_lifts: Vec<DynamicPolynomialF<F>> =
                     all_lifted_evals[num_pub_bin..num_total_bin].to_vec();
                 claims.push(ReducerBinClaim {
@@ -1545,8 +1544,10 @@ where
                     commitments.0.batch_size,
                 );
                 let mut eval_f = F::zero_with_cfg(field_cfg);
-                for (lift, alphas) in
-                    self.proof_bin_lifts_at_r_star.iter().zip(per_poly_alphas.iter())
+                for (lift, alphas) in self
+                    .proof_bin_lifts_at_r_star
+                    .iter()
+                    .zip(per_poly_alphas.iter())
                 {
                     for (coeff, alpha) in lift.coeffs.iter().zip(alphas.iter()) {
                         let mut term = F::from_with_cfg(alpha, field_cfg);
@@ -1554,10 +1555,7 @@ where
                         eval_f += &term;
                     }
                 }
-                ZipPlus::<Zt::BinaryZt, Zt::BinaryLc>::verify_with_alphas::<
-                    F,
-                    CHECK_FOR_OVERFLOW,
-                >(
+                ZipPlus::<Zt::BinaryZt, Zt::BinaryLc>::verify_with_alphas::<F, CHECK_FOR_OVERFLOW>(
                     pcs_transcript,
                     self.base.vp_bin,
                     &commitments.0,
@@ -1672,7 +1670,11 @@ where
 
                 // Cross-check P(r*) = Σ_j γ_j · int_evals_at_r_star[j].
                 let mut p_check = F::zero_with_cfg(field_cfg);
-                for (e, g) in self.proof_int_evals_at_r_star.iter().zip(reduced.gammas_flat.iter()) {
+                for (e, g) in self
+                    .proof_int_evals_at_r_star
+                    .iter()
+                    .zip(reduced.gammas_flat.iter())
+                {
                     let mut term = g.clone();
                     term *= e;
                     p_check += &term;
@@ -1693,7 +1695,11 @@ where
                     commitments.2.batch_size,
                 );
                 let mut eval_f = F::zero_with_cfg(field_cfg);
-                for (e, alphas) in self.proof_int_evals_at_r_star.iter().zip(per_poly_alphas.iter()) {
+                for (e, alphas) in self
+                    .proof_int_evals_at_r_star
+                    .iter()
+                    .zip(per_poly_alphas.iter())
+                {
                     let mut term = F::from_with_cfg(&alphas[0], field_cfg);
                     term *= e;
                     eval_f += &term;
@@ -1905,8 +1911,7 @@ where
     // Verifier-side public-column structural checks (compensator/
     // corrector zero-pinning, etc.). UAIRs that don't need extra
     // structural checks fall through this with a no-op default impl.
-    U::verify_public_structure(public_trace, num_vars)
-        .map_err(ProtocolError::PublicStructure)?;
+    U::verify_public_structure(public_trace, num_vars).map_err(ProtocolError::PublicStructure)?;
 
     // ── Step 0: Reconstruct transcript ──────────────────────────────────
     let zip_proof = std::mem::take(&mut proof.zip);
@@ -1955,9 +1960,8 @@ where
     check_assert_zero_claims::<U, F, IdealOverF>(&ic_subclaim.values, &projecting_element_f)?;
 
     let projected_scalars_fx = project_scalars::<F, U>(|s| project_scalar(s, &field_cfg));
-    let projected_scalars_f =
-        project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
-            .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
+    let projected_scalars_f = project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
+        .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
 
     // ── Step 4: Sumcheck verify (CPR + algebraic booleanity) ────────────
     let num_pub_bin = uair_signature.public_cols().num_binary_poly_cols();
@@ -1970,8 +1974,7 @@ where
         + num_virtual_bp_cols * D
         + num_int_bit_cols
         + num_virtual_cols;
-    let num_shifted_bit_slices =
-        uair_signature.shifted_bit_slice_specs().len() * D;
+    let num_shifted_bit_slices = uair_signature.shifted_bit_slice_specs().len() * D;
     let cpr_verifier_ancillary = CombinedPolyResolver::prepare_verifier::<U>(
         &mut pcs_transcript.fs_transcript,
         &proof.resolver,
@@ -2025,21 +2028,18 @@ where
     let num_binary_bit_slices = (num_total_bin - num_pub_bin) * D;
     let virtual_bp_specs = uair_signature.virtual_binary_poly_cols();
     let virtual_specs = uair_signature.virtual_booleanity_cols();
-    let public_bit_slice_evals: Vec<F> = if !virtual_bp_specs.is_empty()
-        || !virtual_specs.is_empty()
-    {
-        let public_bit_slice_mles = compute_bit_slices_flat::<F, D>(
-            &public_trace.binary_poly,
-            &field_cfg,
-        );
-        public_bit_slice_mles
-            .into_iter()
-            .map(|mle| mle.evaluate_with_config(md_subclaims.point(), &field_cfg))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(ProtocolError::ShiftedBitSliceEval)?
-    } else {
-        Vec::new()
-    };
+    let public_bit_slice_evals: Vec<F> =
+        if !virtual_bp_specs.is_empty() || !virtual_specs.is_empty() {
+            let public_bit_slice_mles =
+                compute_bit_slices_flat::<F, D>(&public_trace.binary_poly, &field_cfg);
+            public_bit_slice_mles
+                .into_iter()
+                .map(|mle| mle.evaluate_with_config(md_subclaims.point(), &field_cfg))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(ProtocolError::ShiftedBitSliceEval)?
+        } else {
+            Vec::new()
+        };
     let mut closing_overrides_tail: Vec<F> = Vec::new();
     if !virtual_bp_specs.is_empty() {
         let virtual_bp_overrides = compute_virtual_binary_poly_closing_overrides::<F, D>(
@@ -2219,11 +2219,10 @@ where
     {
         let comm = &proof.commitments.0;
         if comm.batch_size > 0 {
-            let per_poly_alphas =
-                ZipPlus::<ZtF::BinaryZt, ZtF::BinaryLc>::sample_alphas(
-                    &mut pcs_transcript.fs_transcript,
-                    comm.batch_size,
-                );
+            let per_poly_alphas = ZipPlus::<ZtF::BinaryZt, ZtF::BinaryLc>::sample_alphas(
+                &mut pcs_transcript.fs_transcript,
+                comm.batch_size,
+            );
 
             let one = F::one_with_cfg(&field_cfg);
             let one_minus_gamma = one - gamma.clone();
@@ -2276,11 +2275,10 @@ where
     {
         let comm = &proof.commitments.1;
         if comm.batch_size > 0 {
-            let per_poly_alphas =
-                ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::sample_alphas(
-                    &mut pcs_transcript.fs_transcript,
-                    comm.batch_size,
-                );
+            let per_poly_alphas = ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::sample_alphas(
+                &mut pcs_transcript.fs_transcript,
+                comm.batch_size,
+            );
             let mut eval_f = F::zero_with_cfg(&field_cfg);
             for (bar_u, alphas) in all_lifted_evals
                 [add!(num_total_bin, num_pub_arb)..add!(num_total_bin, num_total_arb)]
@@ -2376,7 +2374,6 @@ where
 // induced by chained 2× splits. `eval_f` is the sum across all binary
 // witness columns.
 //
-
 
 /// Per-region wall-time breakdown of a single [`verify_folded_4x`] run,
 /// populated by [`verify_folded_4x_with_timings`]. Mirrors
@@ -2689,9 +2686,8 @@ where
     check_assert_zero_claims::<U, F, IdealOverF>(&ic_subclaim.values, &projecting_element_f)?;
 
     let projected_scalars_fx = project_scalars::<F, U>(|s| project_scalar(s, &field_cfg));
-    let projected_scalars_f =
-        project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
-            .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
+    let projected_scalars_f = project_scalars_to_field(projected_scalars_fx, &projecting_element_f)
+        .map_err(|(_s, _f, e)| ProtocolError::ScalarProjection(e))?;
     if let Some(t) = timings.as_mut() {
         t.step3_eval_projection = _t_step3.elapsed();
     }
@@ -2876,11 +2872,10 @@ where
     let num_wit_arb = wit_cols.num_arbitrary_poly_cols();
 
     let public_lifted = if add!(add!(num_pub_bin, num_pub_arb), num_pub_int) > 0 {
-        let projected_public =
-            project_trace_coeffs_row_major::<F, Int<INT_LIMBS>, Int<INT_LIMBS>, D>(
-                public_trace,
-                &field_cfg,
-            );
+        let projected_public = project_trace_coeffs_row_major::<F, Int<INT_LIMBS>, Int<INT_LIMBS>, D>(
+            public_trace,
+            &field_cfg,
+        );
         let mut lifted = crate::compute_lifted_evals::<F, D>(
             &r_0,
             &public_trace.binary_poly,
@@ -2888,12 +2883,11 @@ where
             &field_cfg,
         );
         if num_pub_int > 0 {
-            let int_4coeff =
-                crate::compute_int_fold_4x_lifted_evals::<F, INT_LIMBS, INT_QUARTER_LIMBS>(
-                    &r_0,
-                    &public_trace.int,
-                    &field_cfg,
-                );
+            let int_4coeff = crate::compute_int_fold_4x_lifted_evals::<
+                F,
+                INT_LIMBS,
+                INT_QUARTER_LIMBS,
+            >(&r_0, &public_trace.int, &field_cfg);
             let int_off = num_pub_bin + num_pub_arb;
             for (i, bar_u) in int_4coeff.into_iter().enumerate() {
                 lifted[int_off + i] = bar_u;
@@ -3029,7 +3023,10 @@ where
     // Closure: compute eval_f for the binary path's 4× fold.
     let bin_eval_f = |alphas: &[Vec<<ZtF::BinaryZt as ZipTypes>::Chal>]| -> F {
         let mut eval_f = zero.clone();
-        for (bar_u, a) in all_lifted_evals[bin_range.clone()].iter().zip(alphas.iter()) {
+        for (bar_u, a) in all_lifted_evals[bin_range.clone()]
+            .iter()
+            .zip(alphas.iter())
+        {
             debug_assert_eq!(a.len(), QUARTER_D);
             let mut c00 = zero.clone();
             let mut c10 = zero.clone();
@@ -3079,7 +3076,10 @@ where
     // c00=α·c[0], c10=α·c[2], c01=α·c[1], c11=α·c[3].
     let int_eval_f = |alphas: &[Vec<<ZtF::IntZt as ZipTypes>::Chal>]| -> F {
         let mut eval_f = zero.clone();
-        for (bar_u, a) in all_lifted_evals[int_range.clone()].iter().zip(alphas.iter()) {
+        for (bar_u, a) in all_lifted_evals[int_range.clone()]
+            .iter()
+            .zip(alphas.iter())
+        {
             debug_assert_eq!(a.len(), 1);
             let a_0: F = F::from_with_cfg(&a[0], &field_cfg);
             let z = || F::zero_with_cfg(&field_cfg);
@@ -3122,7 +3122,10 @@ where
     // Closure: arb's eval_f (standard <a, coeffs>).
     let arb_eval_f = |alphas: &[Vec<<ZtF::ArbitraryZt as ZipTypes>::Chal>]| -> F {
         let mut eval_f = F::zero_with_cfg(&field_cfg);
-        for (bar_u, a) in all_lifted_evals[arb_range.clone()].iter().zip(alphas.iter()) {
+        for (bar_u, a) in all_lifted_evals[arb_range.clone()]
+            .iter()
+            .zip(alphas.iter())
+        {
             for (coeff, alpha) in bar_u.coeffs.iter().zip(a.iter()) {
                 let mut term = F::from_with_cfg(alpha, &field_cfg);
                 term *= coeff;
@@ -3202,10 +3205,10 @@ where
             (Vec::new(), None, None)
         };
 
-        // Parallel phase: each finalize runs the heavy `linear_code.encode_wide`
-        // off the transcript critical path. For ShaEcdsa-int-fold-4x the
-        // binary and int instances both encode length-`4n` combined rows;
-        // running them in parallel halves that step.
+        // Parallel phase: each finalize runs the heavy
+        // `linear_code.encode_wide` off the transcript critical path. For
+        // ShaEcdsa-int-fold-4x the binary and int instances both encode
+        // length-`4n` combined rows; running them in parallel halves that step.
         let (pre_bin_res, (pre_arb_res, pre_int_res)): (
             Result<Option<_>, ProtocolError<F, IdealOverF>>,
             (
@@ -3219,7 +3222,9 @@ where
                         ZipPlus::<ZtF::BinaryZt, ZtF::BinaryLc>::verify_pre_open_finalize::<
                             F,
                             CHECK_FOR_OVERFLOW,
-                        >(vp_bin_split2, &field_cfg, &r0_ext, &eval_f, reads)
+                        >(
+                            vp_bin_split2, &field_cfg, &r0_ext, &eval_f, reads
+                        )
                         .map_err(|e| ProtocolError::PcsVerification(0, e))?,
                     )),
                     _ => Ok(None),
@@ -3244,7 +3249,9 @@ where
                             ZipPlus::<ZtF::IntZt, ZtF::IntLc>::verify_pre_open_finalize::<
                                 F,
                                 CHECK_FOR_OVERFLOW,
-                            >(vp_int_split4, &field_cfg, &r0_ext, &eval_f, reads)
+                            >(
+                                vp_int_split4, &field_cfg, &r0_ext, &eval_f, reads
+                            )
                             .map_err(|e| ProtocolError::PcsVerification(2, e))?,
                         )),
                         _ => Ok(None),
@@ -3282,11 +3289,10 @@ where
     } else {
         // Per-instance fallback.
         if proof.commitments.0.batch_size > 0 {
-            let alphas =
-                ZipPlus::<ZtF::BinaryZt, ZtF::BinaryLc>::sample_alphas(
-                    &mut pcs_transcript.fs_transcript,
-                    proof.commitments.0.batch_size,
-                );
+            let alphas = ZipPlus::<ZtF::BinaryZt, ZtF::BinaryLc>::sample_alphas(
+                &mut pcs_transcript.fs_transcript,
+                proof.commitments.0.batch_size,
+            );
             let eval_f = bin_eval_f(&alphas);
             ZipPlus::<ZtF::BinaryZt, ZtF::BinaryLc>::verify_with_alphas::<F, CHECK_FOR_OVERFLOW>(
                 &mut pcs_transcript,
@@ -3300,11 +3306,10 @@ where
             .map_err(|e| ProtocolError::PcsVerification(0, e))?;
         }
         if proof.commitments.1.batch_size > 0 {
-            let alphas =
-                ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::sample_alphas(
-                    &mut pcs_transcript.fs_transcript,
-                    proof.commitments.1.batch_size,
-                );
+            let alphas = ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::sample_alphas(
+                &mut pcs_transcript.fs_transcript,
+                proof.commitments.1.batch_size,
+            );
             let eval_f = arb_eval_f(&alphas);
             ZipPlus::<ZtF::ArbitraryZt, ZtF::ArbitraryLc>::verify_with_alphas::<
                 F,

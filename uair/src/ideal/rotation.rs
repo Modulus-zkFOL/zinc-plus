@@ -61,8 +61,8 @@ impl<F: PrimeField, const W: usize> IdealCheck<DynamicPolynomialF<F>>
         match self {
             IdealOrZero::NonZero(RotationIdeal { generating_root }) => {
                 if !value.coeffs.is_empty() {
-                    // We could technically do the conversion here, but this is not expected
-                    // to happen and likely signifies a bug.
+                    // We could technically do the conversion here, but this is
+                    // not expected to happen and likely signifies a bug.
                     let coeffs_modulus = value.coeffs[0].modulus();
                     if coeffs_modulus != generating_root.modulus() {
                         return Err(IdealCheckError(format!(
@@ -143,7 +143,8 @@ mod tests {
 
     #[test]
     fn w1_ideal_contains_member() {
-        // (X - 2): polynomial X - 2 should be in ideal (X-2) since eval at 2 is 0.
+        // (X - 2): polynomial X - 2 should be in ideal (X-2) since eval at 2 is
+        // 0.
         let ideal = IdealOrZero::NonZero(RotationIdeal::<F, 1>::new(F::from(2)));
         let p = poly(&[-2, 1]); // X - 2
         assert!(ideal.contains(&p).unwrap());

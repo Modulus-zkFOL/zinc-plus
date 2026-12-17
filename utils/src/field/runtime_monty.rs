@@ -3,9 +3,9 @@
 //! # Motivation
 //!
 //! On the `main-beta` integer prover path the projected/"random" field is
-//! [`crypto_primitives::crypto_bigint_monty::MontyField<LIMBS>`], a crypto-bigint
-//! Montgomery field whose modulus is chosen at runtime (drawn from the
-//! Fiat–Shamir transcript, or fixed to the secp256k1 base prime).
+//! [`crypto_primitives::crypto_bigint_monty::MontyField<LIMBS>`], a
+//! crypto-bigint Montgomery field whose modulus is chosen at runtime (drawn
+//! from the Fiat–Shamir transcript, or fixed to the secp256k1 base prime).
 //!
 //! Because the modulus is a *runtime* value, that type wraps
 //! `crypto_bigint::modular::MontyForm`, which stores the full
@@ -36,10 +36,10 @@
 //! Arithmetic reads the shared params through the slot (one lock-free atomic
 //! load per operation), so no element ever carries the config.
 //!
-//! The slot caches the Montgomery `mod_neg_inv` alongside the params, so the hot
-//! multiply (a faithful CIOS port — see [`mont_mul`]) reads only references and
-//! does no per-op recomputation: it matches `MontyForm`'s arithmetic cost while
-//! moving 4.5× fewer bytes.
+//! The slot caches the Montgomery `mod_neg_inv` alongside the params, so the
+//! hot multiply (a faithful CIOS port — see [`mont_mul`]) reads only references
+//! and does no per-op recomputation: it matches `MontyForm`'s arithmetic cost
+//! while moving 4.5× fewer bytes.
 //!
 //! This keeps ordinary operator ergonomics (`a * b`, `a + b`) — unlike the
 //! partial "store `F::Inner` and thread `&cfg` everywhere" workaround currently
@@ -71,17 +71,22 @@
 // arithmetic is the audited CIOS port in `mont_mul`.
 #![allow(clippy::arithmetic_side_effects)]
 
-use core::fmt;
-use core::hash::{Hash, Hasher};
-use core::marker::PhantomData;
+use core::{
+    fmt,
+    hash::{Hash, Hasher},
+    marker::PhantomData,
+};
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use crypto_bigint::modular::{MontyForm, MontyParams};
-use crypto_bigint::{NonZero, Odd, Uint, Word};
+use crypto_bigint::{
+    NonZero, Odd, Uint, Word,
+    modular::{MontyForm, MontyParams},
+};
 
 /// The ambient parameters for a runtime modulus: the crypto-bigint
-/// [`MontyParams`] plus the cached Montgomery `mod_neg_inv` (so the hot multiply
-/// never recomputes it). One instance lives per slot — never per element.
+/// [`MontyParams`] plus the cached Montgomery `mod_neg_inv` (so the hot
+/// multiply never recomputes it). One instance lives per slot — never per
+/// element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Params<const LIMBS: usize> {
     monty: MontyParams<LIMBS>,
@@ -156,7 +161,8 @@ pub trait Modulus<const LIMBS: usize>:
         Self::cell().store(leaked, Ordering::Release);
     }
 
-    /// Install from crypto-bigint [`MontyParams`] (e.g. an existing `F::Config`).
+    /// Install from crypto-bigint [`MontyParams`] (e.g. an existing
+    /// `F::Config`).
     fn install_monty(monty: MontyParams<LIMBS>) {
         Self::install(Params::new(monty));
     }
@@ -348,7 +354,8 @@ impl<S: Modulus<LIMBS>, const LIMBS: usize> Add for Fp<S, LIMBS> {
     type Output = Self;
     #[inline(always)]
     fn add(self, rhs: Self) -> Self {
-        // Montgomery form is additively linear, so add_mod on raw limbs is exact.
+        // Montgomery form is additively linear, so add_mod on raw limbs is
+        // exact.
         Self::from_montgomery(self.mont.add_mod(&rhs.mont, S::params().modulus_nz()))
     }
 }
@@ -439,8 +446,8 @@ impl<S: Modulus<LIMBS>, const LIMBS: usize> MulAssign<&Fp<S, LIMBS>> for Fp<S, L
 
 /// CIOS Montgomery multiplication on bare limbs — a faithful port of the
 /// `pub(crate)` helper in `crypto_primitives::field::crypto_bigint_helpers`
-/// (which we cannot call across the crate boundary). Verified element-for-element
-/// against `MontyForm` in this module's property tests.
+/// (which we cannot call across the crate boundary). Verified
+/// element-for-element against `MontyForm` in this module's property tests.
 pub(crate) mod mont_mul {
     #![allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
     use crypto_bigint::{Uint, WideWord, Word};
@@ -544,28 +551,28 @@ pub(crate) mod mont_mul {
 // `Fp` behaves like `ConstMontyField` (ambient modulus), not the dynamic
 // `MontyField` (per-element config): conversions are plain `From<T>`, so
 // `FromWithConfig<T>` / `FromPrimitiveWithConfig` come for free via the blanket
-// impls in crypto-primitives. `Config = ()`, and `make_cfg` installs the runtime
-// modulus into the slot. `Inner`/`Modulus` reuse crypto-primitives' `Uint`
-// newtype, so their heavy bounds (ConstIntSemiring, ConstTranscribable, FromRef,
-// Zero, Default, …) are inherited unchanged.
+// impls in crypto-primitives. `Config = ()`, and `make_cfg` installs the
+// runtime modulus into the slot. `Inner`/`Modulus` reuse crypto-primitives'
+// `Uint` newtype, so their heavy bounds (ConstIntSemiring, ConstTranscribable,
+// FromRef, Zero, Default, …) are inherited unchanged.
 // ===========================================================================
 
-use crate::from_ref::FromRef;
-use crate::inner_transparent_field::InnerTransparentField;
-use crate::mul_by_scalar::MulByScalar;
-use crate::projectable_to_field::ProjectableToField;
-use crypto_primitives::crypto_bigint_int::Int as CpInt;
-use crypto_primitives::crypto_bigint_monty::MontyField;
-use crypto_primitives::crypto_bigint_uint::Uint as CpUint;
+use crate::{
+    from_ref::FromRef, inner_transparent_field::InnerTransparentField, mul_by_scalar::MulByScalar,
+    projectable_to_field::ProjectableToField,
+};
 use crypto_primitives::{
     Field, FieldError, FromWithConfig, IntoWithConfig, PrimeField, Ring, Semiring,
+    crypto_bigint_int::Int as CpInt, crypto_bigint_monty::MontyField,
+    crypto_bigint_uint::Uint as CpUint,
 };
 use num_traits::{CheckedAdd, CheckedMul, CheckedNeg, CheckedSub, Pow};
 
 // --- Division (via the multiplicative inverse) ---
 impl<S: Modulus<LIMBS>, const LIMBS: usize> core::ops::Div for Fp<S, LIMBS> {
     type Output = Self;
-    // Field division is multiplication by the inverse — the `*` is correct here.
+    // Field division is multiplication by the inverse — the `*` is correct
+    // here.
     #[allow(clippy::suspicious_arithmetic_impl)]
     #[inline]
     fn div(self, rhs: Self) -> Self {
@@ -806,10 +813,11 @@ impl<S: Modulus<LIMBS>, const LIMBS: usize> From<&CpUint<LIMBS>> for Fp<S, LIMBS
     }
 }
 
-// Signed wide integers (`Int<LIMBS2>`, possibly wider than the field) reduce mod
-// the prime. This is a one-time projection-side conversion (not hot arithmetic),
-// so we delegate to `MontyField`'s vetted reduction — which correctly handles
-// `LIMBS2 > LIMBS` — and read off the Montgomery limbs into `Fp`.
+// Signed wide integers (`Int<LIMBS2>`, possibly wider than the field) reduce
+// mod the prime. This is a one-time projection-side conversion (not hot
+// arithmetic), so we delegate to `MontyField`'s vetted reduction — which
+// correctly handles `LIMBS2 > LIMBS` — and read off the Montgomery limbs into
+// `Fp`.
 impl<S: Modulus<LIMBS>, const LIMBS: usize, const LIMBS2: usize> From<&CpInt<LIMBS2>>
     for Fp<S, LIMBS>
 {
@@ -843,8 +851,7 @@ mod tests {
 
     // A 256-bit prime (the modulus used in the existing crypto_primitives field
     // property tests), installed into a dedicated slot for this test module.
-    const MODULUS_HEX: &str =
-        "00dca94d8a1ecce3b6e8755d8999787d0524d8ca1ea755e7af84fb646fa31f27";
+    const MODULUS_HEX: &str = "00dca94d8a1ecce3b6e8755d8999787d0524d8ca1ea755e7af84fb646fa31f27";
 
     define_modulus!(TestMod, 4);
 
@@ -910,7 +917,10 @@ mod tests {
         assert_eq!((G::from_u64(100) + G::from_u64(2)).retrieve(), U256::ONE);
         let params_before = ReinstallMod::params() as *const _;
         ReinstallMod::install_modulus(p1);
-        assert!(core::ptr::eq(params_before, ReinstallMod::params()), "same modulus: no-op");
+        assert!(
+            core::ptr::eq(params_before, ReinstallMod::params()),
+            "same modulus: no-op"
+        );
 
         ReinstallMod::install_modulus(p2);
         assert_eq!(
@@ -918,10 +928,7 @@ mod tests {
             U256::from_u64(102),
             "arithmetic must follow the newly installed modulus"
         );
-        assert_eq!(
-            (G::from_u64(102) + G::from_u64(2)).retrieve(),
-            U256::ONE
-        );
+        assert_eq!((G::from_u64(102) + G::from_u64(2)).retrieve(), U256::ONE);
     }
 
     proptest! {

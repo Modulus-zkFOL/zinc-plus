@@ -28,9 +28,8 @@ type F = MontyField<LIMBS>;
 const MODULUS: &str = "0076F668F4274572E39A3EA8285319B5";
 
 fn cfg() -> <F as PrimeField>::Config {
-    let modulus = Uint::new(
-        crypto_bigint::Uint::from_str_radix_vartime(MODULUS, 16).expect("modulus hex"),
-    );
+    let modulus =
+        Uint::new(crypto_bigint::Uint::from_str_radix_vartime(MODULUS, 16).expect("modulus hex"));
     MontyField::make_cfg(&modulus).expect("field config")
 }
 

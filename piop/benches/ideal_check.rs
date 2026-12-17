@@ -68,8 +68,8 @@ fn bench_no_mult<const INT_LIMBS: usize, const FIELD_LIMBS: usize>(
                     .collect()
             });
 
-        // Even though this UAIR is linear, using prove_combined yields much better
-        // prover performance for it.
+        // Even though this UAIR is linear, using prove_combined yields much
+        // better prover performance for it.
         TestUairNoMultiplication::prove_combined(
             transcript,
             &trace,

@@ -38,13 +38,13 @@
 //!
 //! ## Soundness caveats
 //!
-//! - The output `(X3, Y3, Z3)` is not range-checked into `[0, p)` —
-//!   same "free representative" stance as doubling.
-//! - The addend `(X2, Y2)` is assumed to lie on the curve. The
-//!   composed UAIR will commit to a fixed set of public addends
-//!   (`O, G, Q, G+Q`), all curve-checked by the verifier off-protocol.
-//! - Curve membership of the input accumulator is preserved
-//!   inductively from the initial state in the composed UAIR.
+//! - The output `(X3, Y3, Z3)` is not range-checked into `[0, p)` — same "free
+//!   representative" stance as doubling.
+//! - The addend `(X2, Y2)` is assumed to lie on the curve. The composed UAIR
+//!   will commit to a fixed set of public addends (`O, G, Q, G+Q`), all
+//!   curve-checked by the verifier off-protocol.
+//! - Curve membership of the input accumulator is preserved inductively from
+//!   the initial state in the composed UAIR.
 
 use core::marker::PhantomData;
 
@@ -54,13 +54,12 @@ use rand::RngCore;
 use zinc_poly::{mle::DenseMultilinearExtension, univariate::dense::DensePolynomial};
 use zinc_uair::{
     ConstraintBuilder, PublicColumnLayout, TotalColumnLayout, TraceRow, Uair, UairSignature,
-    UairTrace,
-    ideal::ImpossibleIdeal,
+    UairTrace, ideal::ImpossibleIdeal,
 };
 
-use crate::GenerateRandomTrace;
-use crate::ecdsa_doubling::{
-    EC_FP_INT_LIMBS, EcdsaFpRing, SECP256K1_P_HALF_UINT, SECP256K1_P_UINT,
+use crate::{
+    GenerateRandomTrace,
+    ecdsa_doubling::{EC_FP_INT_LIMBS, EcdsaFpRing, SECP256K1_P_HALF_UINT, SECP256K1_P_UINT},
 };
 
 // ---------------------------------------------------------------------------
@@ -311,10 +310,7 @@ fn rand_fp<Rng: RngCore + ?Sized>(rng: &mut Rng) -> CbUint<EC_FP_INT_LIMBS> {
     raw.rem_vartime(&p_nz)
 }
 
-fn mul_mod_p(
-    a: &CbUint<EC_FP_INT_LIMBS>,
-    b: &CbUint<EC_FP_INT_LIMBS>,
-) -> CbUint<EC_FP_INT_LIMBS> {
+fn mul_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, b: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     let wide: CbUint<{ EC_FP_INT_LIMBS * 2 }> = a.widening_mul(b).into();
     let p_wide: CbUint<{ EC_FP_INT_LIMBS * 2 }> = SECP256K1_P_UINT.resize();
     let p_wide_nz = NonZero::new(p_wide).expect("p is nonzero");
@@ -331,10 +327,7 @@ fn small_mul_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, k: u32) -> CbUint<EC_FP_INT_LIMB
     acc
 }
 
-fn sub_mod_p(
-    a: &CbUint<EC_FP_INT_LIMBS>,
-    b: &CbUint<EC_FP_INT_LIMBS>,
-) -> CbUint<EC_FP_INT_LIMBS> {
+fn sub_mod_p(a: &CbUint<EC_FP_INT_LIMBS>, b: &CbUint<EC_FP_INT_LIMBS>) -> CbUint<EC_FP_INT_LIMBS> {
     let p_nz = NonZero::new(SECP256K1_P_UINT).expect("p is nonzero");
     if a.checked_sub(b).is_some().into() {
         a.wrapping_sub(b).rem_vartime(&p_nz)

@@ -12,8 +12,8 @@ pub use ecdsa_addition::JacobianAdditionUair;
 pub use ecdsa_affine::AffineConversionUair;
 pub use ecdsa_doubling::{EC_FP_INT_LIMBS, EcdsaFpRing, JacobianDoublingUair};
 pub use generate_trace::*;
-pub use sha256::{Sha256CompressionSliceUair, Sha256Ideal};
 pub use sha_ecdsa::ShaEcdsaUair;
+pub use sha256::{Sha256CompressionSliceUair, Sha256Ideal};
 
 use crypto_primitives::{ConstSemiring, FixedSemiring, Semiring, boolean::Boolean};
 use num_traits::Zero;
@@ -167,10 +167,19 @@ where
         let lookup_specs: Vec<LookupColumnSpec> = (0..16)
             .map(|i| LookupColumnSpec {
                 column_index: i,
-                table_type: LookupTableType::BitPoly { width: 32, chunk_width: Some(8) },
+                table_type: LookupTableType::BitPoly {
+                    width: 32,
+                    chunk_width: Some(8),
+                },
             })
             .collect();
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -245,10 +254,19 @@ where
         let lookup_specs: Vec<LookupColumnSpec> = (0..INT_WORD_COLS)
             .map(|i| LookupColumnSpec {
                 column_index: i,
-                table_type: LookupTableType::Word { width: WIDTH, chunk_width: None },
+                table_type: LookupTableType::Word {
+                    width: WIDTH,
+                    chunk_width: None,
+                },
             })
             .collect();
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -323,7 +341,10 @@ pub const PRESCRIBED_SHORT: u8 = 3;
 
 /// The table [`IntPrescribedLookupUair`] declares for every column.
 fn prescribed_row_table() -> LookupTableType {
-    LookupTableType::Prescribed { values: (1..=9).collect(), pad: 0 }
+    LookupTableType::Prescribed {
+        values: (1..=9).collect(),
+        pad: 0,
+    }
 }
 
 impl<R, const FILL: u8> Uair for IntPrescribedLookupUair<R, FILL>
@@ -341,7 +362,13 @@ where
                 table_type: prescribed_row_table(),
             })
             .collect();
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -474,7 +501,13 @@ where
                 table_type: sudoku_table(),
             })
             .collect();
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -628,8 +661,14 @@ where
                 .collect(),
             _ => vec![],
         };
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
-            .with_point_ties(sudoku_pins(DECL))
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
+        .with_point_ties(sudoku_pins(DECL))
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -995,14 +1034,26 @@ where
         let mut lookup_specs: Vec<LookupColumnSpec> = (0..12)
             .map(|i| LookupColumnSpec {
                 column_index: i,
-                table_type: LookupTableType::BitPoly { width: 32, chunk_width: Some(8) },
+                table_type: LookupTableType::BitPoly {
+                    width: 32,
+                    chunk_width: Some(8),
+                },
             })
             .collect();
         lookup_specs.extend((12..16).map(|i| LookupColumnSpec {
             column_index: i,
-            table_type: LookupTableType::BitPoly { width: 32, chunk_width: Some(16) },
+            table_type: LookupTableType::BitPoly {
+                width: 32,
+                chunk_width: Some(16),
+            },
         }));
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -1068,10 +1119,19 @@ where
         let lookup_specs: Vec<LookupColumnSpec> = (0..4)
             .map(|i| LookupColumnSpec {
                 column_index: i,
-                table_type: LookupTableType::Word { width: 16, chunk_width: None },
+                table_type: LookupTableType::Word {
+                    width: 16,
+                    chunk_width: None,
+                },
             })
             .collect();
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -1084,7 +1144,8 @@ where
     ) where
         B: ConstraintBuilder,
     {
-        // Trivially-satisfied constraint (the lookup carries the soundness work).
+        // Trivially-satisfied constraint (the lookup carries the soundness
+        // work).
         let v = &up.int[0];
         b.assert_zero(v.clone() - v);
     }
@@ -1202,23 +1263,41 @@ where
         let lookup_specs = vec![
             LookupColumnSpec {
                 column_index: 0,
-                table_type: LookupTableType::BitPoly { width: 32, chunk_width: Some(8) },
+                table_type: LookupTableType::BitPoly {
+                    width: 32,
+                    chunk_width: Some(8),
+                },
             },
             LookupColumnSpec {
                 column_index: 1,
-                table_type: LookupTableType::BitPoly { width: 32, chunk_width: Some(8) },
+                table_type: LookupTableType::BitPoly {
+                    width: 32,
+                    chunk_width: Some(8),
+                },
             },
             // int columns are flat indices 2, 3, 4 (after the 2 bin columns)
             LookupColumnSpec {
                 column_index: 2,
-                table_type: LookupTableType::Word { width: 8, chunk_width: None },
+                table_type: LookupTableType::Word {
+                    width: 8,
+                    chunk_width: None,
+                },
             },
             LookupColumnSpec {
                 column_index: 4,
-                table_type: LookupTableType::Word { width: 8, chunk_width: None },
+                table_type: LookupTableType::Word {
+                    width: 8,
+                    chunk_width: None,
+                },
             },
         ];
-        UairSignature::new(total, PublicColumnLayout::default(), vec![], lookup_specs, vec![])
+        UairSignature::new(
+            total,
+            PublicColumnLayout::default(),
+            vec![],
+            lookup_specs,
+            vec![],
+        )
     }
 
     fn constrain_general<B, FromR, MulByScalar, IFromR>(
@@ -1501,7 +1580,8 @@ where
         );
 
         // down.binary_poly[i](1) = up.binary_poly[i](1), for all i=1,...,15
-        // (preserves popcount across rows, but allows the bit pattern to change)
+        // (preserves popcount across rows, but allows the bit pattern to
+        // change)
         up.binary_poly[1..]
             .iter()
             .zip(&down.binary_poly[1..])
@@ -1688,7 +1768,8 @@ where
         // Our shifts vec is [ShiftSpec::new(0, 1), ShiftSpec::new(4, 1)], so
         // down.binary_poly[0] = bp[0][t+1], down.binary_poly[1] = bp[4][t+1].
 
-        // (C1) dbp[0] - bp[1] - bp[2] - bp[3] - int[0] - int[1] - int[2] ∈ (X-2)
+        // (C1) dbp[0] - bp[1] - bp[2] - bp[3] - int[0] - int[1] - int[2] ∈
+        // (X-2)
         b.assert_in_ideal(
             down.binary_poly[0].clone()
                 - &up.binary_poly[1]
@@ -1700,7 +1781,8 @@ where
             &two_ideal,
         );
 
-        // (C2) dbp[4] - bp[5] - bp[6] - bp[7] - int[1] - int[2] - int[3] ∈ (X-2)
+        // (C2) dbp[4] - bp[5] - bp[6] - bp[7] - int[1] - int[2] - int[3] ∈
+        // (X-2)
         b.assert_in_ideal(
             down.binary_poly[1].clone()
                 - &up.binary_poly[5]
@@ -1782,9 +1864,9 @@ where
         // Row 0 / "head row" init for the columns whose value at the head of
         // the trace is unconstrained:
         //   - `bp[0]` is shifted by 1, so only `bp[0][0]` is unconstrained.
-        //   - `bp[4]` is shifted by 4, so `bp[4][0..4]` are unconstrained (the C2
-        //     fix-up at iteration `i` writes `bp[4][i+4]`, so the first 4 indices are
-        //     never written by the loop).
+        //   - `bp[4]` is shifted by 4, so `bp[4][0..4]` are unconstrained (the
+        //     C2 fix-up at iteration `i` writes `bp[4][i+4]`, so the first 4
+        //     indices are never written by the loop).
         bp_cols[0][0] = BinaryPoly::from(rng.next_u32() & SMALL_MASK);
         for k in 0..4.min(len) {
             bp_cols[4][k] = BinaryPoly::from(rng.next_u32() & SMALL_MASK);
@@ -1834,7 +1916,8 @@ where
             // (C3)/(C4): bp[8] = BinaryPoly::from(int[0]);
             // bp[9] = BinaryPoly::from(int[1]).
             // Since `BinaryPoly::from(n).evaluate_at_point(2) == n`,
-            // this makes `bp[k] - int[k]` vanish at X=2, satisfying the (X-2) ideal check.
+            // this makes `bp[k] - int[k]` vanish at X=2, satisfying the (X-2)
+            // ideal check.
             bp_cols[8][i] = BinaryPoly::from(int_vals[0]);
             bp_cols[9][i] = BinaryPoly::from(int_vals[1]);
 
@@ -2126,10 +2209,7 @@ where
     {
         let two_ideal = ideal_from_ref(&DegreeOneIdeal::new(R::from(2)));
         // V[i] − Rot(7)(W[i]) ≡ 0  mod (X − 2)
-        b.assert_in_ideal(
-            up.binary_poly[1].clone() - &down.bit_op[0],
-            &two_ideal,
-        );
+        b.assert_in_ideal(up.binary_poly[1].clone() - &down.bit_op[0], &two_ideal);
     }
 }
 
@@ -2246,7 +2326,11 @@ fn pointer_hop_signature() -> UairSignature {
 /// The honest pointer-hop trace: random small values, random addresses,
 /// `R[x] = V[addr(x)]`, bit columns spelling `addr` low bit first.
 /// When `broken` is set, one result entry is bumped off its dereference.
-fn pointer_hop_trace<R, Rng>(num_vars: usize, rng: &mut Rng, broken: bool) -> UairTrace<'static, R, R, 32>
+fn pointer_hop_trace<R, Rng>(
+    num_vars: usize,
+    rng: &mut Rng,
+    broken: bool,
+) -> UairTrace<'static, R, R, 32>
 where
     R: ConstSemiring + From<i32> + 'static,
     Rng: rand::RngCore + ?Sized,
@@ -2257,7 +2341,9 @@ where
     );
     let rows = 1usize << num_vars;
     let values: Vec<i32> = (0..rows).map(|_| (rng.next_u32() % 97) as i32).collect();
-    let addrs: Vec<usize> = (0..rows).map(|_| (rng.next_u32() as usize) % rows).collect();
+    let addrs: Vec<usize> = (0..rows)
+        .map(|_| (rng.next_u32() as usize) % rows)
+        .collect();
     let mut results: Vec<i32> = addrs.iter().map(|&a| values[a]).collect();
     if broken {
         results[3] += 1;

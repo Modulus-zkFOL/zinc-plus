@@ -19,34 +19,32 @@
 //!
 //! # Reducer
 //!
-//! 1. Sample `gammas[j][l]` (n × D scalars) and `betas[t]` (T scalars)
-//!    from the Fiat-Shamir transcript. (`gammas` doubles as the Zip+
-//!    alpha vector for the final open.)
-//! 2. Compute per-claim batched evals
-//!    `y_t = Σ_{j,l} gammas[j][l] · lift_t[j].coeff[l]`.
-//! 3. Compute the total `Y = Σ_t betas[t] · y_t` (the prover-supplied
-//!    target). The verifier compares this against the sumcheck's own
-//!    `claimed_sum` to catch tampering of any `lift_t[j]`.
-//! 4. Run a degree-2 sumcheck on the identity
-//!    `Y = Σ_x P(x) · M(x)` where
+//! 1. Sample `gammas[j][l]` (n × D scalars) and `betas[t]` (T scalars) from the
+//!    Fiat-Shamir transcript. (`gammas` doubles as the Zip+ alpha vector for
+//!    the final open.)
+//! 2. Compute per-claim batched evals `y_t = Σ_{j,l} gammas[j][l] ·
+//!    lift_t[j].coeff[l]`.
+//! 3. Compute the total `Y = Σ_t betas[t] · y_t` (the prover-supplied target).
+//!    The verifier compares this against the sumcheck's own `claimed_sum` to
+//!    catch tampering of any `lift_t[j]`.
+//! 4. Run a degree-2 sumcheck on the identity `Y = Σ_x P(x) · M(x)` where
 //!    - `P(x) = Σ_{j,l} gammas[j][l] · B_{j,l}(x)` (precombined bits-MLE)
 //!    - `M(x) = Σ_t betas[t] · eq(x, r^(t))` (multi-point selector).
-//! 5. The sumcheck output `(r*, v* = P(r*) · M(r*))` reduces all T
-//!    claims to a single claim `P(r*) = v* / M(r*)` at point `r*`. The
-//!    caller invokes `ZipPlus::verify_with_alphas` once at `r*` with
-//!    `gammas` (reshaped to `[n_cols][D]`) and expected eval `P(r*)` to
-//!    bind to the Zip+ commitment.
+//! 5. The sumcheck output `(r*, v* = P(r*) · M(r*))` reduces all T claims to a
+//!    single claim `P(r*) = v* / M(r*)` at point `r*`. The caller invokes
+//!    `ZipPlus::verify_with_alphas` once at `r*` with `gammas` (reshaped to
+//!    `[n_cols][D]`) and expected eval `P(r*)` to bind to the Zip+ commitment.
 //!
 //! # Soundness
 //!
-//! - The β-mixing folds T claims into one with negligible loss
-//!   (Schwartz-Zippel over the sumcheck domain).
+//! - The β-mixing folds T claims into one with negligible loss (Schwartz-Zippel
+//!   over the sumcheck domain).
 //! - The sumcheck reduces a multilinear identity to a single point.
 //! - The γ-mixing batches `n × D` per-bit claims into one scalar so the
 //!   sumcheck is on a single MLE.
 //! - The final Zip+ open binds `P(r*)` to the actual committed cols,
-//!   transitively binding every `lift_t[j]` (any tampered `lift_t[j]`
-//!   would force `Σ γ · (lift - true)` to vanish for random γ).
+//!   transitively binding every `lift_t[j]` (any tampered `lift_t[j]` would
+//!   force `Σ γ · (lift - true)` to vanish for random γ).
 
 #[cfg(feature = "parallel")]
 use rayon::prelude::*;
@@ -174,11 +172,8 @@ where
                 s.into_inner()
             })
             .collect();
-        let p_mle = DenseMultilinearExtension::from_evaluations_vec(
-            num_vars,
-            p_evals,
-            zero_inner.clone(),
-        );
+        let p_mle =
+            DenseMultilinearExtension::from_evaluations_vec(num_vars, p_evals, zero_inner.clone());
 
         // Build M(x) = Σ_t β_t · eq(x, r^(t)) at hypercube. For each
         // claim we (a) build the eq table O(2^num_vars) and (b) fold
@@ -186,31 +181,20 @@ where
         // build the per-claim eq tables in parallel, then fold serial
         // (ordering matters for FS-free numeric reproducibility).
         let n_hyper = 1usize << num_vars;
-        let eq_tables: Vec<DenseMultilinearExtension<F::Inner>> =
-            cfg_iter!(claims)
-                .map(|c| {
-                    build_eq_x_r_inner::<F>(&c.point, field_cfg)
-                        .expect("eq build")
-                })
-                .collect();
+        let eq_tables: Vec<DenseMultilinearExtension<F::Inner>> = cfg_iter!(claims)
+            .map(|c| build_eq_x_r_inner::<F>(&c.point, field_cfg).expect("eq build"))
+            .collect();
         let m_evals: Vec<F::Inner> = cfg_into_iter!(0..n_hyper)
             .map(|x_idx| {
                 let mut s = zero.clone();
                 for (t, eq_t) in eq_tables.iter().enumerate() {
-                    let e_f = F::new_unchecked_with_cfg(
-                        eq_t.evaluations[x_idx].clone(),
-                        field_cfg,
-                    );
+                    let e_f = F::new_unchecked_with_cfg(eq_t.evaluations[x_idx].clone(), field_cfg);
                     s = s + &(betas[t].clone() * &e_f);
                 }
                 s.into_inner()
             })
             .collect();
-        let m_mle = DenseMultilinearExtension::from_evaluations_vec(
-            num_vars,
-            m_evals,
-            zero_inner,
-        );
+        let m_mle = DenseMultilinearExtension::from_evaluations_vec(num_vars, m_evals, zero_inner);
 
         // Sumcheck on P · M (degree 2).
         let mles = vec![p_mle.clone(), m_mle];
@@ -349,8 +333,9 @@ mod tests {
         rng: &mut impl RngCore,
     ) -> DenseMultilinearExtension<BinaryPoly<D>> {
         let len = 1usize << n_vars;
-        let evals: Vec<BinaryPoly<D>> =
-            (0..len).map(|_| BinaryPoly::<D>::from(rng.next_u32())).collect();
+        let evals: Vec<BinaryPoly<D>> = (0..len)
+            .map(|_| BinaryPoly::<D>::from(rng.next_u32()))
+            .collect();
         DenseMultilinearExtension::from_evaluations_vec(n_vars, evals, BinaryPoly::<D>::zero())
     }
 
@@ -398,7 +383,12 @@ mod tests {
 
         let mut v_ts = Blake3Transcript::new();
         let v_red = BinMultipointReducer::<F, D>::verify(
-            &mut v_ts, &proof, &claims, cols.len(), n_vars, &cfg,
+            &mut v_ts,
+            &proof,
+            &claims,
+            cols.len(),
+            n_vars,
+            &cfg,
         )
         .expect("verify");
 
@@ -433,11 +423,13 @@ mod tests {
 
         let mut v_ts = Blake3Transcript::new();
         let res = BinMultipointReducer::<F, D>::verify(
-            &mut v_ts, &proof, &claims, cols.len(), n_vars, &cfg,
+            &mut v_ts,
+            &proof,
+            &claims,
+            cols.len(),
+            n_vars,
+            &cfg,
         );
-        assert!(matches!(
-            res,
-            Err(ReducerError::ClaimedSumMismatch { .. })
-        ));
+        assert!(matches!(res, Err(ReducerError::ClaimedSumMismatch { .. })));
     }
 }

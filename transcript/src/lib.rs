@@ -36,7 +36,6 @@ impl Blake3Transcript {
     fn fill_with_random_bytes(&mut self, buf: &mut [u8]) {
         self.hasher.finalize_xof().fill(buf);
     }
-
 }
 
 impl Transcript for Blake3Transcript {

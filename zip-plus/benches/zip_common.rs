@@ -54,8 +54,8 @@ pub fn do_bench<Zt: ZipTypes, Lc: LinearCode<Zt>, const CHECK_FOR_OVERFLOWS: boo
     encode_rows::<Zt, Lc, 15>(group, make_linear_code);
     encode_rows::<Zt, Lc, 16>(group, make_linear_code);
 
-    // Using row len > 2^14 exceeds the NTT domain for IPRS codes with F65547 and
-    // rate 1/4 that we currently use
+    // Using row len > 2^14 exceeds the NTT domain for IPRS codes with F65547
+    // and rate 1/4 that we currently use
     for lc in (8..=16)
         .filter_map(|row_len_ilog2| {
             let row_len = 1 << row_len_ilog2;
@@ -391,8 +391,9 @@ pub fn verify<
 
                     let timer = Instant::now();
 
-                    // Initializing the verification transcript with the commitment and getting
-                    // field config and projecting element are (arguably) verifier's responsibility
+                    // Initializing the verification transcript with the
+                    // commitment and getting field config and projecting
+                    // element are (arguably) verifier's responsibility
                     // and should be included in the verification time.
                     transcript.fs_transcript.absorb_slice(&commitment.root);
                     let field_cfg = transcript

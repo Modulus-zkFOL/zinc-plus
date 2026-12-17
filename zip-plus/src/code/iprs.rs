@@ -28,8 +28,8 @@ where
     Config: PnttConfig,
 {
     pub fn new(row_len: usize, depth: usize) -> Result<Self, ZipError> {
-        // TODO(alex): Calculate max expected Zt::Cw::COEFF_BIT_WIDTH to ensure in
-        //             advance that the encoding will not overflow
+        // TODO(alex): Calculate max expected Zt::Cw::COEFF_BIT_WIDTH to ensure
+        // in             advance that the encoding will not overflow
         Ok(Self {
             pntt_params: Radix8PnttParams::new(row_len, depth, REP)?,
             _phantom: Default::default(),
@@ -51,8 +51,7 @@ where
 
         let target_base_len = 1 << MAX_BASE_COLS_LOG2;
         // We want depth to be at least 1.
-        let base_depth =
-            1.max(((1.max(row_len / target_base_len)).ilog2() as usize).div_ceil(3));
+        let base_depth = 1.max(((1.max(row_len / target_base_len)).ilog2() as usize).div_ceil(3));
         let extra = if REP >= 16 {
             2
         } else if REP >= 8 {
@@ -195,7 +194,10 @@ where
     Config: PnttConfig,
 {
     /// Wraps `code`, running its first `narrow_stages` stages over `i64`.
-    pub fn new(code: IprsCode<Zt, Config, REP, CHECK>, narrow_stages: usize) -> Result<Self, ZipError> {
+    pub fn new(
+        code: IprsCode<Zt, Config, REP, CHECK>,
+        narrow_stages: usize,
+    ) -> Result<Self, ZipError> {
         if narrow_stages > code.pntt_params.depth {
             return Err(ZipError::InvalidPcsParam(format!(
                 "narrow_stages {narrow_stages} exceeds the code depth {}",
