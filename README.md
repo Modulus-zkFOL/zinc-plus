@@ -9,9 +9,9 @@ carries fixes on its `base` branch that the upstream repositories may not
 have. Licensed under Apache 2.0, as upstream is; see `LICENSE`.
 
 WIP implementation of:
-- A SNARK obtained via the Zinc+ framework (https://eprint.iacr.org/2026/109175).
+- A SNARK obtained via the Zinc+ framework (https://eprint.iacr.org/2026/855).
 - An arithmetization of a chain of 7xSHA-256 compressions followed by an ECDSA signature verification on the resulting hash.
-See Sections 2.5 and 9 from https://eprint.iacr.org/2026/109175, and the documentation folder, for further details.
+See Sections 2.5 and 9 from https://eprint.iacr.org/2026/855, and the documentation folder, for further details.
 
 ## Benchmarks
 
