@@ -1,7 +1,7 @@
 ## Security
 
 This repository is the Modulus-zkFOL fork of Zinc+, the proving backend of the
-zkFOL predicate verifier used by the Modulus node.
+zkFOL Plus predicate verifier used by the Modulus node.
 
 ## Reporting a vulnerability
 
