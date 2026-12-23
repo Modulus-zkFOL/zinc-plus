@@ -1,8 +1,9 @@
 # Zinc+
 
-This is the Modulus-zkFOL fork of Zinc+. It is the proving backend of zkFOL
-(github.com/Modulus-zkFOL/zkFOL), whose predicate verifier the Modulus node
-(github.com/Modulus-zkFOL/modulus-node) uses. It derives from
+This is the Modulus-zkFOL fork of Zinc+. It is the default proving backend of
+[zkFOL Plus](https://github.com/Modulus-zkFOL/zkFOL-Plus), and the one behind
+the predicate verifier that the
+[Modulus node](https://github.com/Modulus-zkFOL/modulus-node) uses. It derives from
 [mariari/zinc-plus](https://github.com/mariari/zinc-plus), itself a fork of
 [NethermindEth/zinc-plus](https://github.com/NethermindEth/zinc-plus), and
 carries fixes on its `base` branch that the upstream repositories may not
